@@ -115,3 +115,6 @@ racing.db
 _minted-*/
 _minted/
 .synctex(busy)
+
+# Вложенный git-репозиторий лабораторной (форк dispatcher)
+labs/OSArch/lab2/code/

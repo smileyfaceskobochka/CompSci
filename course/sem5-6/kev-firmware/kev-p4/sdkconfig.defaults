@@ -1,0 +1,16 @@
+# kev-p4 defaults — Waveshare ESP32-P4-WIFI6-DEV-KIT
+CONFIG_IDF_TARGET="esp32p4"
+
+# In-package 32 MB PSRAM (hex mode). The MIPI-DSI DPI driver allocates its
+# frame buffers from PSRAM, so this must stay enabled.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_HEX=y
+CONFIG_SPIRAM_SPEED_200M=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
+CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768
+
+CONFIG_FREERTOS_HZ=1000
+
+# 16 MB NOR flash on the board (default 2 MB would shrink the app partition)
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="16MB"

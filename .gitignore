@@ -118,3 +118,6 @@ _minted/
 
 # Вложенный git-репозиторий лабораторной (форк dispatcher)
 labs/OSArch/lab2/code/
+
+# Вложенный клон kev — живёт в своём форке github.com/smileyfaceskobochka/kev
+course/sem5-6/kev/

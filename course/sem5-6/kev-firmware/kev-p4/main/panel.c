@@ -29,6 +29,8 @@ static const char *TAG = "panel";
 
 static i2c_master_dev_handle_t s_attiny;
 
+static void backlight_task(void *arg);
+
 /* ---------------------------------------------------------------------------
  * I2C master for the ATtiny88 + touch (GPIO7=SDA, GPIO8=SCL)
  * ------------------------------------------------------------------------- */
@@ -102,6 +104,9 @@ void panel_power_mcu_init(void)
     /* cut panel power at boot: the ICN6211 loses its config and the glass
      * drains, so garbage from a previous session can never be displayed */
     attiny_write(ATTINY_REG_POWERON, 0);
+    attiny_write(ATTINY_REG_PWM, 0); /* known-dark backlight state */
+
+    xTaskCreatePinnedToCore(backlight_task, "blfade", 2048, NULL, 3, NULL, 1);
 }
 
 void panel_power_on(void)
@@ -117,14 +122,57 @@ void panel_power_on(void)
     ESP_LOGI(TAG, "panel powered (ICN6211 configured by its MCU)");
 }
 
-void panel_backlight_on(void)
+/* ---------------------------------------------------------------------------
+ * Backlight fade engine: one small task steps PWM toward the target.
+ * Single source of truth for the PWM value; set() syncs both variables so
+ * direct writes (touch drag) never fight the fade.
+ * ------------------------------------------------------------------------- */
+static volatile uint8_t s_bl_cur = 0;    /* value last written to REG_PWM */
+static volatile uint8_t s_bl_target = 0; /* fade destination */
+static volatile uint8_t s_bl_step = 16;  /* units per tick while fading */
+
+static void backlight_task(void *arg)
 {
-    panel_backlight_set(255);            /* full brightness */
-    attiny_write(ATTINY_REG_PORTA, 0x04); /* same orientation as RPi firmware */
-    ESP_LOGI(TAG, "Backlight on (ATTINY88 PWM=255)");
+    for (;;) {
+        uint8_t cur = s_bl_cur;
+        uint8_t target = s_bl_target;
+        if (cur != target) {
+            uint8_t step = s_bl_step ? s_bl_step : 1;
+            if (cur < target) {
+                cur = (target - cur > step) ? (uint8_t)(cur + step) : target;
+            } else {
+                cur = (cur - target > step) ? (uint8_t)(cur - step) : target;
+            }
+            attiny_write(ATTINY_REG_PWM, cur);
+            s_bl_cur = cur;
+            vTaskDelay(pdMS_TO_TICKS(10));
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(20));
+        }
+    }
 }
 
 void panel_backlight_set(uint8_t pwm)
 {
+    s_bl_target = pwm;
+    s_bl_cur = pwm;
     attiny_write(ATTINY_REG_PWM, pwm);
+}
+
+void panel_backlight_fade(uint8_t target, uint8_t step)
+{
+    s_bl_target = target;
+    s_bl_step = step;
+}
+
+uint8_t panel_backlight_get(void)
+{
+    return s_bl_cur;
+}
+
+void panel_backlight_on(void)
+{
+    attiny_write(ATTINY_REG_PORTA, 0x04); /* same orientation as RPi firmware */
+    panel_backlight_fade(255, 16);        /* non-blocking boot fade-in */
+    ESP_LOGI(TAG, "Backlight fading in (ATTINY88 PWM 0->255)");
 }

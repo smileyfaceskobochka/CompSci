@@ -19,9 +19,55 @@ static const char *TAG = "touch";
 
 #define TOUCH_I2C_SPEED_HZ       (100 * 1000)
 
+/* FT5x06 gesture IDs (GESTURE_ID register 0x01, latched on release) */
+#define FT_GEST_NONE         0x00
+#define FT_GEST_MOVE_UP      0x01
+#define FT_GEST_MOVE_DOWN    0x02
+#define FT_GEST_MOVE_LEFT    0x03
+#define FT_GEST_MOVE_RIGHT   0x04
+#define FT_GEST_CLICK        0x05
+#define FT_GEST_DOUBLE_CLICK 0x0B
+#define FT_GEST_LONG_PRESS   0x0C
+
+/* raw device handle + controller kind for register-level access */
+static i2c_master_dev_handle_t s_ft_raw;
+static bool s_is_ft5x06;
+
 /* Backlight drag gesture: 1 px of vertical drag = 1 PWM step, so the
  * full range is a bit more than half the screen height. */
 #define BACKLIGHT_DRAG_DEADZONE  10   /* px before a drag starts adjusting */
+
+/* Gesture actions: double-tap toggles the backlight (faded, not hard-cut) */
+static void gesture_handle(uint8_t g)
+{
+    static const char *names[] = {
+        [FT_GEST_NONE] = "none",
+        [FT_GEST_MOVE_UP] = "up",
+        [FT_GEST_MOVE_DOWN] = "down",
+        [FT_GEST_MOVE_LEFT] = "left",
+        [FT_GEST_MOVE_RIGHT] = "right",
+        [FT_GEST_CLICK] = "click",
+        [FT_GEST_DOUBLE_CLICK] = "double-click",
+        [FT_GEST_LONG_PRESS] = "long-press",
+    };
+    const char *name = (g < sizeof(names) / sizeof(names[0]) && names[g])
+                           ? names[g] : "unknown";
+
+    if (g == FT_GEST_DOUBLE_CLICK) {
+        static uint8_t saved = 255;
+        uint8_t cur = panel_backlight_get();
+        if (cur > 0) {
+            saved = cur;
+            panel_backlight_fade(0, 8);
+            ESP_LOGI(TAG, "double-tap: backlight off (fade)");
+        } else {
+            panel_backlight_fade(saved ? saved : 255, 8);
+            ESP_LOGI(TAG, "double-tap: backlight on (PWM=%d)", saved ? saved : 255);
+        }
+    } else if (g != FT_GEST_NONE) {
+        ESP_LOGI(TAG, "gesture: %s (0x%02X)", name, g);
+    }
+}
 
 /* Vertical drag (first touch point): up = brighter, down = dimmer.
  * Touch coordinates are already mirrored to screen space (0,0 top-left). */
@@ -105,6 +151,13 @@ static void touch_task(void *arg)
                          (unsigned)points, data[0].x, data[0].y);
                 last_log = now;
             }
+        } else if (was_touched && s_is_ft5x06 && s_ft_raw) {
+            /* release: the FT5x06 latches GESTURE_ID (0x01) here */
+            uint8_t g = 0;
+            if (i2c_master_transmit_receive(s_ft_raw, (uint8_t[]){0x01}, 1,
+                                            &g, 1, 100) == ESP_OK) {
+                gesture_handle(g);
+            }
         }
         was_touched = touched;
         vTaskDelay(pdMS_TO_TICKS(50));
@@ -155,21 +208,21 @@ void touch_start(void)
 
     /* raw device handle for register-level diagnostics */
     if (kind == TP_FT5X06) {
-        i2c_master_dev_handle_t raw;
         i2c_device_config_t raw_cfg = {
             .dev_addr_length = I2C_ADDR_BIT_LEN_7,
             .device_address = addr,
             .scl_speed_hz = TOUCH_I2C_SPEED_HZ,
         };
-        ESP_ERROR_CHECK(i2c_master_bus_add_device(bus, &raw_cfg, &raw));
+        ESP_ERROR_CHECK(i2c_master_bus_add_device(bus, &raw_cfg, &s_ft_raw));
         uint8_t mode = 0, firm = 0, ven = 0, status = 0;
-        i2c_master_transmit_receive(raw, (uint8_t[]){0x00}, 1, &mode, 1, 100);
-        i2c_master_transmit_receive(raw, (uint8_t[]){0xA6}, 1, &firm, 1, 100);
-        i2c_master_transmit_receive(raw, (uint8_t[]){0xA8}, 1, &ven, 1, 100);
-        i2c_master_transmit_receive(raw, (uint8_t[]){0x02}, 1, &status, 1, 100);
+        i2c_master_transmit_receive(s_ft_raw, (uint8_t[]){0x00}, 1, &mode, 1, 100);
+        i2c_master_transmit_receive(s_ft_raw, (uint8_t[]){0xA6}, 1, &firm, 1, 100);
+        i2c_master_transmit_receive(s_ft_raw, (uint8_t[]){0xA8}, 1, &ven, 1, 100);
+        i2c_master_transmit_receive(s_ft_raw, (uint8_t[]){0x02}, 1, &status, 1, 100);
         ESP_LOGI(TAG, "FT5x06 raw: mode=0x%02X firm=0x%02X vendor=0x%02X status=0x%02X",
                  mode, firm, ven, status);
     }
+    s_is_ft5x06 = (kind == TP_FT5X06);
 
     const esp_lcd_touch_config_t tp_cfg = {
         .x_max = DISPLAY_H_RES,

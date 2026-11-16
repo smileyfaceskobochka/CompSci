@@ -436,8 +436,13 @@ static void render_task(void *arg)
             .mode = PPA_TRANS_MODE_NON_BLOCKING,
         };
         ESP_ERROR_CHECK(ppa_do_scale_rotate_mirror(s_ppa_srm, &srm));
+        /* The SRM and FILL ops run on two independent PPA engines; with
+         * overlapping regions they would interleave at burst level and
+         * glitch the box. Restore must land before the box is drawn. */
+        xSemaphoreTake(s_ppa_done, portMAX_DELAY);
         /* the moving box itself */
         ppa_fill_rect(d, nb.x, nb.y, BOX_W, BOX_H, white);
+        xSemaphoreTake(s_ppa_done, portMAX_DELAY);
         int nfills = 2;
 
         /* wait until every fill has landed */

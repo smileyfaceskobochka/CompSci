@@ -21,5 +21,10 @@
 #include "esp_lcd_mipi_dsi.h"
 
 /* Fills both frame buffers with the gradient and starts the flip loop.
- * Call BEFORE display_start() so the buffers are valid from frame 0. */
+ * Call BEFORE display_start() so the buffers are valid from frame 0.
+ * The render task stays gated until render_go() - benchmarks can run
+ * while the stream is up without the render loop competing for the PPA. */
 void render_start(esp_lcd_panel_handle_t panel);
+
+/* Release the render task (after any streaming-state benchmarks) */
+void render_go(void);

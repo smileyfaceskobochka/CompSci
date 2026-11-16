@@ -41,8 +41,43 @@ sequence** — it just streams video. Same here.
    (ATtiny88 `PWM=255`)
 6. Reads the FT5x06 touch (GT911 fallback) with the non-deprecated
    `esp_lcd_touch_get_data()` API and prints coordinates (throttled)
+7. Runs the M1 benchmarks (`main/bench.c`): PPA fill/SRM/blend throughput,
+   tiny-op overhead, CPU PSRAM bandwidth — once with the bus idle, once with
+   DSI scanout running, to quantify contention
 
 Boot → lit screen with touch takes well under a second.
+
+## M1 measurements (v6.1, this board, RGB888, 800×480)
+
+Numbers from `bench.c` (idle bus / with scanout):
+
+| What | Idle | +Scanout |
+|---|---|---|
+| CPU memset PSRAM (write) | 90.7 MB/s | 75.1 MB/s |
+| CPU memcpy PSRAM→PSRAM (bus) | 121.6 MB/s | 101.6 MB/s |
+| PPA fill, full screen (1.15 MB write) | 1.99 ms | 2.36 ms |
+| PPA fill, queued peak | 594 MB/s | 499 MB/s |
+| PPA tiny op (16×16 fill) | 0.05 ms/op | 0.05 ms/op |
+| PPA SRM copy PSRAM→PSRAM, full screen | 8.88 ms | 10.6 ms |
+| PPA SRM ARGB tile SRAM→RGB888 (256²) | 0.72 ms | 0.78 ms |
+| PPA blend ARGB8888 over RGB888, full screen | 10.3 ms | 12.4 ms |
+| PPA blend A8 glyph path (128²) | 0.41 ms | 0.48 ms |
+
+Board facts confirmed: PSRAM 32 MB (25.5 MB free after boot), L1 cache line
+64 B, ~305 KB internal SRAM free (after a 256 KB tile allocation).
+
+Architecture decisions these numbers force:
+
+- **One full-screen alpha blend ≈ 10–12 ms** of the 16.7 ms frame budget:
+  at most one full-screen blended layer per frame; page transitions must
+  budget for a 2-frame (30 ms) or partial-damage approach.
+- **Full-screen SRM restore ≈ 9–11 ms**: damage tracking is not optional;
+  restore rects must stay small (the current bounce demo does).
+- **Tiny-op overhead ≈ 50 µs**: many small blits waste the PPA — fuse rects.
+- Scanout costs ~10–17 % on every path: budget layers accordingly.
+- Internal SRAM is too small for full-screen staging: texture cache lives in
+  PSRAM; SRAM tiles are for hot paths (SRM from SRAM is ~2.5× faster per
+  written byte than from PSRAM).
 
 ## Build & flash
 

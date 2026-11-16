@@ -23,6 +23,7 @@ static void *s_grad_ref;      /* pristine gradient reference, never drawn on */
 static volatile int s_scan_fb;   /* fb currently displayed by the DPI engine */
 static int s_draw_fb = 1;        /* fb the render task draws into */
 static TaskHandle_t s_render_task;
+static volatile bool s_go = false; /* gate: benchmarks may run between start and go */
 static ppa_client_handle_t s_ppa_fill;
 static ppa_client_handle_t s_ppa_srm;
 static SemaphoreHandle_t s_ppa_done; /* counting semaphore: one token per op */
@@ -177,6 +178,9 @@ static void render_task(void *arg)
     static const uint8_t white[3] = {0xFF, 0xFF, 0xFF};
 
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY); /* first frame complete */
+    while (!s_go) {
+        vTaskDelay(pdMS_TO_TICKS(2)); /* gated: keep PPA free for benchmarks */
+    }
     while (1) {
         int d = s_draw_fb;
         pos_t old = box[d];
@@ -254,4 +258,9 @@ void render_start(esp_lcd_panel_handle_t panel)
     };
     ESP_ERROR_CHECK(esp_lcd_dpi_panel_register_event_callbacks(panel, &dpi_cbs, NULL));
     ESP_LOGI(TAG, "render loop running (2 FB flip + PPA ops)");
+}
+
+void render_go(void)
+{
+    s_go = true;
 }

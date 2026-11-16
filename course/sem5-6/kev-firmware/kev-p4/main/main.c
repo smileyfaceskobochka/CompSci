@@ -22,6 +22,7 @@
 #include "panel.h"
 #include "display.h"
 #include "render.h"
+#include "bench.h"
 #include "touch.h"
 
 static const char *TAG = "kev-p4";
@@ -40,16 +41,27 @@ void app_main(void)
     esp_lcd_panel_handle_t panel = display_create();
 
     /* 3. Fill both frame buffers BEFORE the stream starts: the panel never
-     *    sees a single frame of uninitialized data */
+     *    sees a single frame of uninitialized data. The render task stays
+     *    gated until render_go(). */
     render_start(panel);
 
-    /* 4. Start streaming valid content, then power the panel up (its MCU
+    /* 4. M1 benchmarks, pass 1: idle bus (no scanout, no UI) */
+    bench_run(false);
+
+    /* 5. Start streaming valid content, then power the panel up (its MCU
      *    configures the ICN6211, which locks onto the already-running stream) */
     display_start(panel);
+
+    /* 6. M1 benchmarks, pass 2: scanout streaming - same numbers with
+     *    the 69 MB/s DSI read competing for PSRAM/DMA2D bandwidth */
+    bench_run(true);
+
+    /* 7. Release the render loop, then panel power + backlight + touch */
+    render_go();
 
     panel_power_on();
     panel_backlight_on();
 
-    /* 5. Touch polling (its own task) */
+    /* 8. Touch polling (its own task) */
     touch_start();
 }

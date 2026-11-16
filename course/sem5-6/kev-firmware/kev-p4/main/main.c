@@ -456,9 +456,10 @@ static void render_task(void *arg)
 /* ---------------------------------------------------------------------------
  * Fill the DPI frame buffers with a coordinate-encoding diagnostic pattern
  * (RGB888: memory byte order B,G,R):
- *  - 5 horizontal bands of 96 rows: red / green / blue / yellow / magenta
- *    -> shows exactly how fb rows map onto the glass (shift/wrap/scale)
- *  - left half full brightness, right half 50% -> horizontal mapping check
+ * 5 horizontal bands of 96 rows (red / green / blue / yellow / magenta)
+ * -> shows exactly how fb rows map onto the glass (shift/wrap/scale).
+ * The render task restores exactly this pattern (PPA fills with
+ * s_band_bgr), so the static fill and the animation must match.
  * Fast version: one row template per band, memcpy to the other 95 rows
  * (~1 ms per buffer instead of ~300 ms byte-by-byte).
  * ------------------------------------------------------------------------- */
@@ -476,11 +477,9 @@ static void draw_color_bars(esp_lcd_panel_handle_t panel)
         for (int b = 0; b < 5; b++) {
             const uint8_t *c = s_band_bgr[b];
             for (int x = 0; x < DISPLAY_H_RES; x++) {
-                /* left half full brightness, right half 50 % */
-                uint8_t k = (x < DISPLAY_H_RES / 2) ? 0xFF : 0x80;
-                row_template[x * 3 + 0] = (c[0] * k) >> 8;
-                row_template[x * 3 + 1] = (c[1] * k) >> 8;
-                row_template[x * 3 + 2] = (c[2] * k) >> 8;
+                row_template[x * 3 + 0] = c[0];
+                row_template[x * 3 + 1] = c[1];
+                row_template[x * 3 + 2] = c[2];
             }
             uint8_t *band = fb + (size_t)b * band_rows * row_bytes;
             for (size_t y = 0; y < band_rows; y++) {

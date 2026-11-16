@@ -8,6 +8,7 @@
 #include "freertos/semphr.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "esp_cache.h"
 #include "esp_attr.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_mipi_dsi.h"
@@ -25,8 +26,18 @@ static esp_lcd_panel_handle_t s_panel;
 static lv_display_t *s_disp;
 static esp_lcd_touch_handle_t s_tp;
 static lv_obj_t *s_coord_label;
+static lv_obj_t *s_ball;
 static volatile bool s_go = false;
-static SemaphoreHandle_t s_vsync_sem; /* given from the DPI ISR */
+
+/* Vsync handshake with the DPI ISR. The ISR fires when a frame's DMA read
+ * completes - the point where the scanout switch queued by draw_bitmap
+ * commits. s_frame_cnt counts those boundaries; a queued flush waits for
+ * the boundary at (or after) which its flip commits. */
+static volatile uint32_t s_frame_cnt;
+static volatile uint32_t s_flush_frame; /* commit target of the pending flush */
+static volatile bool s_flush_pending;
+static volatile uint32_t s_flush_tick;  /* TEMP: when the flip was queued */
+static volatile uint32_t s_ready_tick;  /* TEMP: when the ISR consumed it */
 
 static void touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data);
 
@@ -39,26 +50,75 @@ static uint32_t tick_cb(void)
 /* ----------------------------------------------------------------- flush --- */
 /* px_map always points inside one of the DPI frame buffers (DIRECT mode):
  * the driver detects that, write-backs the dirty rows and switches scanout
- * at the next frame boundary. We then wait for that boundary to actually
- * happen (vsync-true): lv_display_flush_ready fires only after the switch
- * commits, so LVGL's buffer-sync logic never runs against a stale base. */
+ * at the next frame boundary. Flush is ASYNC: we only queue the flip here
+ * and let the ISR signal lv_display_flush_ready at that boundary. The next
+ * refr pass is gated on the boundary by flush_wait_cb, so rendering never
+ * starts while the buffer it targets is still being scanned out.
+ *
+ * CRITICAL cache detail: LVGL's direct-mode auto-sync copies the previous
+ * frame's updated areas into the render buffer BEFORE rendering, and those
+ * sync areas are explicitly NOT part of the flushed area. The driver's
+ * writeback therefore misses them - dirty cache lines never reach PSRAM
+ * and the DSI DMA reads stale content (ghost trails) when this buffer
+ * becomes the scanout. Fix: write back the WHOLE buffer here (bench:
+ * 0.05 ms for 1.15 MB) so every CPU-written line is in PSRAM pre-flip. */
 static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
 {
+    /* TEMP diagnostics: area, cadence, ball pos, wait/commit latencies */
+    static uint32_t n, last_t;
+    uint32_t now = (uint32_t)lv_tick_get();
+    if ((n++ % 120) == 0) {
+        extern lv_obj_t *dbg_ball(void);
+        lv_obj_t *b = dbg_ball();
+        ESP_LOGI(TAG, "flush #%u t=%ums dt=%ums area=(%d,%d)-(%d,%d) ball=(%d,%d)",
+                 n, now, now - last_t,
+                 area->x1, area->y1, area->x2, area->y2,
+                 b ? (int)lv_obj_get_x(b) : -1, b ? (int)lv_obj_get_y(b) : -1);
+        last_t = now;
+    }
+    s_flush_tick = now;
+    esp_cache_msync(px_map, DISPLAY_FB_BYTES,
+                    ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
     esp_lcd_panel_draw_bitmap(s_panel,
                               area->x1, area->y1, area->x2 + 1, area->y2 + 1,
                               px_map);
-    xSemaphoreTake(s_vsync_sem, portMAX_DELAY);
-    lv_display_flush_ready(disp);
+    /* the flip commits at the NEXT boundary; publish the target AFTER the
+     * switch is queued so the ISR can never signal ready too early */
+    s_flush_frame = s_frame_cnt + 1;
+    s_flush_pending = true;
 }
 
-/* DPI ISR: fires when the frame buffer switch has taken effect. */
+/* LVGL calls this (from wait_for_flushing) while a flush is pending: sleep
+ * until the ISR has marked the frame boundary where the flip committed. */
+static void flush_wait_cb(lv_display_t *disp)
+{
+    uint32_t t0 = (uint32_t)lv_tick_get();
+    while ((int32_t)(s_frame_cnt - s_flush_frame) < 0) {
+        vTaskDelay(1);
+    }
+    uint32_t waited = (uint32_t)lv_tick_get() - t0;
+    static uint32_t w_max;
+    if (waited > w_max) w_max = waited;
+    static uint32_t m;
+    if ((m++ % 120) == 0) {
+        ESP_LOGI(TAG, "wait: this=%ums max=%ums commit_lat=%ums",
+                 waited, w_max,
+                 s_ready_tick ? (uint32_t)(s_ready_tick - s_flush_tick) : 0);
+    }
+}
+
+/* DPI ISR: one per frame boundary. */
 static bool IRAM_ATTR dpi_vsync_cb(esp_lcd_panel_handle_t panel,
                                    esp_lcd_dpi_panel_event_data_t *edata,
                                    void *user_ctx)
 {
-    BaseType_t need_yield = pdFALSE;
-    xSemaphoreGiveFromISR(s_vsync_sem, &need_yield);
-    return need_yield == pdTRUE;
+    s_frame_cnt++;
+    if (s_flush_pending) {
+        s_flush_pending = false;
+        s_ready_tick = esp_timer_get_time() / 1000;
+        lv_display_flush_ready(s_disp);
+    }
+    return false;
 }
 
 /* ------------------------------------------------------------------ demo --- */
@@ -112,6 +172,7 @@ static void demo_screen(void)
     lv_anim_init(&b);
     lv_anim_set_var(&b, ball);
     lv_anim_set_exec_cb(&b, (lv_anim_exec_xcb_t)lv_obj_set_y);
+    lv_anim_set_values(&b, 120, DISPLAY_V_RES - 120);
     lv_anim_set_time(&b, 2300);
     lv_anim_set_path_cb(&b, lv_anim_path_ease_in_out);
     lv_anim_set_repeat_count(&b, LV_ANIM_REPEAT_INFINITE);
@@ -132,6 +193,13 @@ static void demo_screen(void)
     lv_obj_t *lbl = lv_label_create(btn);
     lv_label_set_text(lbl, "dim screen");
     lv_obj_center(lbl);
+
+    s_ball = ball;
+}
+
+lv_obj_t *dbg_ball(void)
+{
+    return s_ball;
 }
 
 /* ----------------------------------------------------------------- input --- */
@@ -160,8 +228,16 @@ static void lvgl_task(void *arg)
     }
     ESP_LOGI(TAG, "LVGL loop running");
     for (;;) {
-        uint32_t next = lv_task_handler();
-        vTaskDelay(pdMS_TO_TICKS(next == 0 ? 5 : (next > 20 ? 20 : next)));
+        /* Pace lv_task_handler to just after a DPI frame boundary: the
+         * previous flush commits while this task sleeps, so the refresh
+         * pass never blocks on vsync (refr time = real render work) and
+         * rendering never targets the buffer being scanned out. */
+        uint32_t f0 = s_frame_cnt;
+        while (s_frame_cnt == f0) {
+            vTaskDelay(1);
+        }
+        vTaskDelay(1); /* settle margin past the boundary */
+        lv_task_handler();
     }
 }
 
@@ -173,9 +249,6 @@ void lvgl_start(esp_lcd_panel_handle_t panel)
 
     lv_tick_set_cb(tick_cb);
 
-    s_vsync_sem = xSemaphoreCreateBinary();
-    configASSERT(s_vsync_sem);
-
     /* the DPI frame buffers are the LVGL buffers (DIRECT, double buffered) */
     void *fbs[DISPLAY_NUM_FB];
     ESP_ERROR_CHECK(esp_lcd_dpi_panel_get_frame_buffer(panel, DISPLAY_NUM_FB, &fbs[0], &fbs[1]));
@@ -184,6 +257,7 @@ void lvgl_start(esp_lcd_panel_handle_t panel)
     lv_display_set_buffers(s_disp, fbs[0], fbs[1], DISPLAY_FB_BYTES,
                            LV_DISPLAY_RENDER_MODE_DIRECT);
     lv_display_set_flush_cb(s_disp, flush_cb);
+    lv_display_set_flush_wait_cb(s_disp, flush_wait_cb);
 
     /* frame-boundary notifications for the vsync-true flush */
     esp_lcd_dpi_panel_event_callbacks_t cbs = {

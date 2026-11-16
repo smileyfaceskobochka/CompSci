@@ -26,4 +26,4 @@ void lvgl_go(void);
 
 /* Register the touch controller as an LVGL pointer device. Call after
  * touch_start() created the driver (single I2C reader stays the touch task). */
-void lvgl_input_attach(esp_lcd_touch_handle_t tp);
+void lvgl_input_attach(void);

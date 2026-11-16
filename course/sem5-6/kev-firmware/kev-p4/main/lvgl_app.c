@@ -24,7 +24,6 @@ static const char *TAG = "lvgl";
 
 static esp_lcd_panel_handle_t s_panel;
 static lv_display_t *s_disp;
-static esp_lcd_touch_handle_t s_tp;
 static lv_obj_t *s_coord_label;
 static lv_obj_t *s_ball;
 static volatile bool s_go = false;
@@ -276,9 +275,8 @@ void lvgl_go(void)
     s_go = true;
 }
 
-void lvgl_input_attach(esp_lcd_touch_handle_t tp)
+void lvgl_input_attach(void)
 {
-    s_tp = tp;
     lv_indev_t *indev = lv_indev_create();
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, touch_read_cb);

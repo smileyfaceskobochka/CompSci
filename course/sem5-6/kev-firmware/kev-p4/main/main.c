@@ -10,8 +10,10 @@
  *   touch.c          FT5x06/GT911 detect + polling
  *
  * Boot order (fixed by the ghost-frame analysis, see README):
- *   fill buffers -> start stream -> power panel -> backlight -> touch.
- * The panel therefore never displays a garbage frame.
+ *   fill buffers -> start stream -> touch probe -> LP takeover -> power
+ *   panel -> backlight -> touch reader.
+ * The panel therefore never displays a garbage frame, and after the
+ * takeover the HP cores never touch the panel I2C bus again.
  */
 
 #include <stdio.h>
@@ -57,12 +59,21 @@ void app_main(void)
     /* 7. M1 benchmarks, pass 2: scanout streaming */
     bench_run(true);
 
-    /* 8. Release the LVGL loop, then panel power + backlight */
+    /* 8. Probe touch on the HP bus, then hand the bus to the LP core:
+     * FT5x06 panel -> LP core owns touch I2C + ATtiny88 (mailbox); GT911
+     * fallback -> everything stays on the HP bus (legacy path). */
+    touch_kind_t kind = touch_probe();
+    if (kind != TOUCH_GT911) {
+        panel_lp_start(kind == TOUCH_FT5X06, kind == TOUCH_FT5X06 ? 0x38 : 0);
+    }
+
+    /* 9. Release the LVGL loop, then panel power + backlight (via the LP
+     *    mailbox when the takeover happened) */
     lvgl_go();
 
     panel_power_on();
     panel_backlight_on();
 
-    /* 9. Touch polling (its own task; publishes points for the LVGL indev) */
+    /* 10. Touch reader (LP-core mailbox consumer; gestures + LVGL indev) */
     touch_start();
 }

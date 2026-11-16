@@ -15,6 +15,7 @@
 #include "panel.h"
 #include "display_config.h"
 #include "lvgl_app.h"
+#include "lp_touch.h"
 
 static const char *TAG = "touch";
 
@@ -30,11 +31,15 @@ static const char *TAG = "touch";
 #define FT_GEST_DOUBLE_CLICK 0x0B
 #define FT_GEST_LONG_PRESS   0x0C
 
-/* raw device handle + controller kind for register-level access */
+static touch_kind_t s_kind = TOUCH_NONE;
+static uint8_t s_gt_addr; /* chosen GT911 address for the legacy path */
+
+/* raw device handle + controller kind for register-level access (probe
+ * phase only - after the LP takeover the HP bus is gone) */
 static i2c_master_dev_handle_t s_ft_raw;
 static bool s_is_ft5x06;
 
-/* latest touch point, published by the polling task for LVGL's indev */
+/* latest touch point, published by the reader task for LVGL's indev */
 static portMUX_TYPE s_point_mux = portMUX_INITIALIZER_UNLOCKED;
 static volatile int16_t s_pt_x, s_pt_y;
 static volatile bool s_pt_down = false;
@@ -132,10 +137,65 @@ static void backlight_drag(int y, bool touch_begin)
     }
 }
 
+static void publish_point(int16_t x, int16_t y, bool down)
+{
+    portENTER_CRITICAL(&s_point_mux);
+    s_pt_x = x;
+    s_pt_y = y;
+    s_pt_down = down;
+    portEXIT_CRITICAL(&s_point_mux);
+}
+
+/* ---------------------------------------------------------------------------
+ * LP-core reader: the I2C polling lives in the LP firmware; this task only
+ * consumes published samples from the shared mailbox (uncached reads) and
+ * keeps the gesture/drag/LVGL behavior identical to the old HP poller.
+ * ------------------------------------------------------------------------- */
+static void touch_task_lp(void *arg)
+{
+    volatile lp_touch_shared_t *sh = lp_touch_shared();
+    ESP_LOGI(TAG, "Touch the screen - LP core polls, coordinates are printed here");
+    bool was_touched = false;
+    uint32_t last_seq = sh->touch_seq;
+    for (;;) {
+        uint32_t seq = sh->touch_seq;
+        if (seq != last_seq) {
+            last_seq = seq;
+            bool touched = sh->down != 0;
+            int16_t x = sh->x;
+            int16_t y = sh->y;
+            if (touched) {
+                backlight_drag(y, !was_touched);
+                publish_point(x, y, true);
+                /* throttle repeat logs while a finger stays down */
+                static int64_t last_log = 0;
+                int64_t now = esp_timer_get_time();
+                if (!was_touched || now - last_log > 500000) {
+                    ESP_LOGI(TAG, "Touch: (%" PRId16 ", %" PRId16 ")", x, y);
+                    last_log = now;
+                }
+            } else {
+                if (was_touched) {
+                    /* release: the FT5x06 latches GESTURE_ID (0x01) here */
+                    gesture_handle(sh->gesture);
+                }
+                publish_point(0, 0, false);
+            }
+            was_touched = touched;
+        }
+        /* mailbox reads are uncached but cheap; sample at 2 ms */
+        vTaskDelay(pdMS_TO_TICKS(2));
+    }
+}
+
+/* ---------------------------------------------------------------------------
+ * Legacy HP path (GT911 fallback panels): the esp_lcd_touch driver reads
+ * the controller from the HP bus, exactly as before the LP takeover.
+ * ------------------------------------------------------------------------- */
 static esp_lcd_touch_handle_t s_tp;
 
 /* Polling task: read points, log (throttled) coordinates. */
-static void touch_task(void *arg)
+static void touch_task_legacy(void *arg)
 {
     ESP_LOGI(TAG, "Touch the screen - coordinates are printed here");
     bool was_touched = false;
@@ -156,11 +216,7 @@ static void touch_task(void *arg)
             } else {
                 backlight_drag(data[0].y, false);
             }
-            portENTER_CRITICAL(&s_point_mux);
-            s_pt_x = (int16_t)data[0].x;
-            s_pt_y = (int16_t)data[0].y;
-            s_pt_down = true;
-            portEXIT_CRITICAL(&s_point_mux);
+            publish_point((int16_t)data[0].x, (int16_t)data[0].y, true);
             /* throttle repeat logs while a finger stays down */
             static int64_t last_log = 0;
             int64_t now = esp_timer_get_time();
@@ -170,9 +226,7 @@ static void touch_task(void *arg)
                 last_log = now;
             }
         } else {
-            portENTER_CRITICAL(&s_point_mux);
-            s_pt_down = false;
-            portEXIT_CRITICAL(&s_point_mux);
+            publish_point(0, 0, false);
             if (was_touched && s_is_ft5x06 && s_ft_raw) {
                 /* release: the FT5x06 latches GESTURE_ID (0x01) here */
                 gesture_handle(ft_read_reg(0x01));
@@ -184,23 +238,23 @@ static void touch_task(void *arg)
     }
 }
 
-void touch_start(void)
+/* ---------------------------------------------------------------------------
+ * Probe (HP bus, runs BEFORE the LP takeover)
+ * ------------------------------------------------------------------------- */
+touch_kind_t touch_probe(void)
 {
     i2c_master_bus_handle_t bus = panel_i2c_bus();
 
-    enum { TP_NONE, TP_FT5X06, TP_GT911 } kind = TP_NONE;
-    uint8_t addr = 0;
     if (i2c_master_probe(bus, 0x38, 100) == ESP_OK) {
-        kind = TP_FT5X06;
-        addr = 0x38;
+        s_kind = TOUCH_FT5X06;
         ESP_LOGI(TAG, "FocalTech FT5x06 touch found at 0x38");
     } else if (i2c_master_probe(bus, ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS, 100) == ESP_OK) {
-        kind = TP_GT911;
-        addr = ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS;      /* 0x5D */
+        s_kind = TOUCH_GT911;
+        s_gt_addr = ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS;
         ESP_LOGI(TAG, "GT911 touch found at 0x5D");
     } else if (i2c_master_probe(bus, ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP, 100) == ESP_OK) {
-        kind = TP_GT911;
-        addr = ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP; /* 0x14 */
+        s_kind = TOUCH_GT911;
+        s_gt_addr = ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP;
         ESP_LOGI(TAG, "GT911 touch found at 0x14");
     } else {
         ESP_LOGE(TAG, "No touch controller found on I2C");
@@ -211,26 +265,14 @@ void touch_start(void)
                 ESP_LOGI(TAG, "  device at 0x%02X", a);
             }
         }
-        return;
+        return s_kind;
     }
 
-    esp_lcd_panel_io_i2c_config_t io_cfg;
-    if (kind == TP_FT5X06) {
-        io_cfg = (esp_lcd_panel_io_i2c_config_t)ESP_LCD_TOUCH_IO_I2C_FT5x06_CONFIG();
-    } else {
-        io_cfg = (esp_lcd_panel_io_i2c_config_t)ESP_LCD_TOUCH_IO_I2C_GT911_CONFIG();
-    }
-    io_cfg.dev_addr = addr;
-    io_cfg.scl_speed_hz = TOUCH_I2C_SPEED_HZ;
-
-    esp_lcd_panel_io_handle_t tp_io = NULL;
-    ESP_ERROR_CHECK(esp_lcd_new_panel_io_i2c(bus, &io_cfg, &tp_io));
-
-    /* raw device handle for register-level diagnostics */
-    if (kind == TP_FT5X06) {
+    if (s_kind == TOUCH_FT5X06) {
+        /* register-level boot diagnostics (still on the HP bus) */
         i2c_device_config_t raw_cfg = {
             .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-            .device_address = addr,
+            .device_address = 0x38,
             .scl_speed_hz = TOUCH_I2C_SPEED_HZ,
         };
         ESP_ERROR_CHECK(i2c_master_bus_add_device(bus, &raw_cfg, &s_ft_raw));
@@ -241,38 +283,59 @@ void touch_start(void)
         /* Note: this panel's controller ignores ID_G_* config writes (0x88
          * PERIODACTIVE / 0x89 PERIODMONITOR read back 0xFF; threshold stays
          * at its panel default 45) even via the datasheet test-mode path.
-         * Its default 60 fps scan + our 10 ms poll already sample every
+         * Its default 60 fps scan + the 10 ms LP poll already sample every
          * report, so the drag feel is report-limited, not poll-limited. */
+        /* diagnostics done: free the bus for panel_lp_start()'s cleanup */
+        i2c_master_bus_rm_device(s_ft_raw);
+        s_ft_raw = NULL;
     }
-    s_is_ft5x06 = (kind == TP_FT5X06);
+    s_is_ft5x06 = (s_kind == TOUCH_FT5X06);
+    return s_kind;
+}
 
-    const esp_lcd_touch_config_t tp_cfg = {
-        .x_max = DISPLAY_H_RES,
-        .y_max = DISPLAY_V_RES,
-        .rst_gpio_num = GPIO_NUM_NC,
-        .int_gpio_num = GPIO_NUM_NC,
-        .levels = {
-            .reset = 0,
-            .interrupt = 0,
-        },
-        .flags = {
-            /* panel reports inverted axes: touching top-left gives (799,477) */
-            .swap_xy = false,
-            .mirror_x = true,
-            .mirror_y = true,
-        },
-    };
-    if (kind == TP_FT5X06) {
-        ESP_ERROR_CHECK(esp_lcd_touch_new_i2c_ft5x06(tp_io, &tp_cfg, &s_tp));
-    } else {
+/* Start the reader path matching the probe result. Call after the LP
+ * takeover decision (panel_lp_start already ran when s_kind == FT5x06). */
+void touch_start(void)
+{
+    if (s_kind == TOUCH_FT5X06) {
+        xTaskCreatePinnedToCore(touch_task_lp, "touch", 3072, NULL, 4, NULL, 1);
+    } else if (s_kind == TOUCH_GT911) {
+        i2c_master_bus_handle_t bus = panel_i2c_bus();
+
+        esp_lcd_panel_io_i2c_config_t io_cfg =
+            (esp_lcd_panel_io_i2c_config_t)ESP_LCD_TOUCH_IO_I2C_GT911_CONFIG();
+        io_cfg.dev_addr = s_gt_addr ? s_gt_addr : ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS;
+        io_cfg.scl_speed_hz = TOUCH_I2C_SPEED_HZ;
+
+        esp_lcd_panel_io_handle_t tp_io = NULL;
+        ESP_ERROR_CHECK(esp_lcd_new_panel_io_i2c(bus, &io_cfg, &tp_io));
+
+        const esp_lcd_touch_config_t tp_cfg = {
+            .x_max = DISPLAY_H_RES,
+            .y_max = DISPLAY_V_RES,
+            .rst_gpio_num = GPIO_NUM_NC,
+            .int_gpio_num = GPIO_NUM_NC,
+            .levels = {
+                .reset = 0,
+                .interrupt = 0,
+            },
+            .flags = {
+                /* panel reports inverted axes: touching top-left gives (799,477) */
+                .swap_xy = false,
+                .mirror_x = true,
+                .mirror_y = true,
+            },
+        };
         ESP_ERROR_CHECK(esp_lcd_touch_new_i2c_gt911(tp_io, &tp_cfg, &s_tp));
-    }
 
-    xTaskCreatePinnedToCore(touch_task, "touch", 4096, NULL, 4, NULL, 1);
+        xTaskCreatePinnedToCore(touch_task_legacy, "touch", 4096, NULL, 4, NULL, 1);
+    } else {
+        ESP_LOGW(TAG, "no touch controller: LVGL pointer input disabled");
+    }
 
     /* hand the controller to LVGL as a pointer device (LVGL polls shared
-     * state; this task remains the single I2C reader) */
-    lvgl_input_attach(s_tp);
+     * state; the reader task is the only source) */
+    lvgl_input_attach();
 }
 
 bool touch_get_point(int16_t *x, int16_t *y)

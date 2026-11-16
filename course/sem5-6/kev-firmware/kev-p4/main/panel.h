@@ -12,6 +12,9 @@
  */
 #pragma once
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #include "driver/i2c_master.h"
 
 /* LDO3 @ 2.5 V feeds VDD_MIPI_DPHY on this board (rev>=3 silicon) */
@@ -19,6 +22,12 @@ void panel_phy_power_on(void);
 
 /* Bring up the panel I2C bus and the ATtiny88; cuts panel power at boot */
 void panel_power_mcu_init(void);
+
+/* Hand the panel I2C bus to the LP core (touch_en + 7-bit touch address
+ * are passed to the LP firmware). After this the HP I2C controller is
+ * released and all panel power/backlight calls go through the LP mailbox.
+ * Call only in the FT5x06 / no-touch-controller case, after touch_probe(). */
+void panel_lp_start(bool touch_en, uint8_t touch_addr);
 
 /* Power the panel up; its MCU configures the ICN6211 at power-on */
 void panel_power_on(void);

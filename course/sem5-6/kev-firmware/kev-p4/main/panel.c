@@ -1,12 +1,17 @@
 #include "panel.h"
 
 #include <stdint.h>
+#include <stdbool.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "esp_ldo_regulator.h"
 #include "driver/i2c_master.h"
+
+#include "ulp_lp_core.h"     /* HP-side LP-core load/run */
+#include "lp_core_i2c.h"     /* HP-side LP-I2C controller init */
+#include "lp_touch.h"
 
 static const char *TAG = "panel";
 
@@ -28,11 +33,20 @@ static const char *TAG = "panel";
 #define ATTINY_REG_PWM           0x86
 
 static i2c_master_dev_handle_t s_attiny;
+static TaskHandle_t s_bl_task; /* legacy HP fade engine, removed on takeover */
+
+/* embedded LP-core firmware (ulp_embed_binary("ulp_touch", ...)) */
+extern const uint8_t _binary_ulp_touch_bin_start[] asm("_binary_ulp_touch_bin_start");
+extern const uint8_t _binary_ulp_touch_bin_end[]   asm("_binary_ulp_touch_bin_end");
 
 static void backlight_task(void *arg);
 
 /* ---------------------------------------------------------------------------
  * I2C master for the ATtiny88 + touch (GPIO7=SDA, GPIO8=SCL)
+ *
+ * HP-owned only until the LP-core takeover: after panel_lp_start() the pads
+ * are routed to the LP I2C controller, this bus is deleted and every
+ * attiny_* access goes through the LP mailbox instead.
  * ------------------------------------------------------------------------- */
 i2c_master_bus_handle_t panel_i2c_bus(void)
 {
@@ -52,14 +66,128 @@ i2c_master_bus_handle_t panel_i2c_bus(void)
     return bus;
 }
 
+/* ---------------------------------------------------------------------------
+ * LP-core takeover: the 40 MHz LP core becomes the sole owner of the panel
+ * bus - touch polling + ATtiny88 access. HP talks to it via the mailbox in
+ * LP RAM (see lp_touch.h); the HP I2C controller is released because its
+ * pads now belong to the LP domain.
+ * ------------------------------------------------------------------------- */
+static bool s_lp; /* true = LP core owns the bus, attiny_* use the mailbox */
+
+/* Post a command and wait for the LP core to execute it. Returns arg1
+ * (result for RD-type commands). Single-poster design: every mailbox user
+ * runs from main() or the touch task, never concurrently. */
+static uint32_t lp_cmd(uint32_t cmd, uint32_t a0, uint32_t a1)
+{
+    volatile lp_touch_shared_t *sh = lp_touch_shared();
+
+    /* wait for the previous command to be consumed (LP ticks at 10 ms) */
+    for (int i = 0; i < 100; i++) {
+        if ((int32_t)(sh->cmd_done_seq - sh->cmd_seq) >= 0) {
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+
+    sh->cmd = cmd;
+    sh->arg0 = a0;
+    sh->arg1 = a1;
+    __asm__ volatile ("fence" ::: "memory"); /* args visible before seq */
+    uint32_t seq = sh->cmd_seq + 1;
+    sh->cmd_seq = seq;
+
+    /* LP loop is 10 ms; POWERON polls the ATtiny inside the firmware, so
+     * allow ~1 s worst case */
+    for (int i = 0; i < 100; i++) {
+        if ((int32_t)(sh->cmd_done_seq - seq) >= 0) {
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    return sh->arg1;
+}
+
+void panel_lp_start(bool touch_en, uint8_t touch_addr)
+{
+    /* configure + route the LP I2C controller to the panel pads. After
+     * this the HP I2C controller is dead on GPIO7/8. */
+    lp_core_i2c_cfg_t i2c_cfg = {
+        .i2c_pin_cfg = {
+            .sda_io_num = PANEL_I2C_SDA,
+            .scl_io_num = PANEL_I2C_SCL,
+            .sda_pullup_en = true,
+            .scl_pullup_en = true,
+        },
+        .i2c_timing_cfg = { .clk_speed_hz = PANEL_I2C_SPEED_HZ },
+        .i2c_src_clk = LP_I2C_SCLK_LP_FAST,
+    };
+    ESP_ERROR_CHECK(lp_core_i2c_master_init(LP_I2C_NUM_0, &i2c_cfg));
+
+    ESP_ERROR_CHECK(ulp_lp_core_load_binary(_binary_ulp_touch_bin_start,
+                                            _binary_ulp_touch_bin_end -
+                                            _binary_ulp_touch_bin_start));
+
+    /* config after load (load zeroes LP RAM), before run */
+    volatile lp_touch_shared_t *sh = lp_touch_shared();
+    sh->cmd_seq = 0;
+    sh->cmd_done_seq = 0;
+    sh->cmd = LP_CMD_NONE;
+    sh->touch_en = touch_en;
+    sh->touch_addr = touch_addr;
+
+    ulp_lp_core_cfg_t run_cfg = {
+        .wakeup_source = ULP_LP_CORE_WAKEUP_SOURCE_HP_CPU,
+    };
+    ESP_ERROR_CHECK(ulp_lp_core_run(&run_cfg));
+
+    bool ready = false;
+    for (int i = 0; i < 200; i++) {
+        if (sh->lp_ready) {
+            ready = true;
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+    if (!ready) {
+        ESP_LOGE(TAG, "LP core did not report ready - panel bus orphaned");
+    }
+
+    /* the HP fade task would fight the LP engine over the mailbox */
+    if (s_bl_task) {
+        vTaskDelete(s_bl_task);
+        s_bl_task = NULL;
+    }
+    s_lp = true;
+    ESP_LOGI(TAG, "LP core owns the panel bus (touch %s)",
+             touch_en ? "on" : "off");
+
+    /* release the dead HP bus so no HP code can ever issue a transaction:
+     * probe-phase devices (ATtiny, touch raw) must be unregistered */
+    if (s_attiny) {
+        i2c_master_bus_rm_device(s_attiny);
+        s_attiny = NULL;
+    }
+    ESP_ERROR_CHECK(i2c_del_master_bus(panel_i2c_bus()));
+}
+
+/* ---------------------------------------------------------------------------
+ * ATtiny88 register access: HP I2C before the takeover, LP mailbox after.
+ * ------------------------------------------------------------------------- */
 static void attiny_write(uint8_t reg, uint8_t val)
 {
+    if (s_lp) {
+        lp_cmd(LP_CMD_ATTINY_WR, reg, val);
+        return;
+    }
     uint8_t buf[2] = { reg, val };
     ESP_ERROR_CHECK(i2c_master_transmit(s_attiny, buf, sizeof(buf), 100));
 }
 
 static uint8_t attiny_read(uint8_t reg)
 {
+    if (s_lp) {
+        return (uint8_t)lp_cmd(LP_CMD_ATTINY_RD, reg, 0);
+    }
     uint8_t val = 0;
     ESP_ERROR_CHECK(i2c_master_transmit_receive(s_attiny, &reg, 1, &val, 1, 100));
     return val;
@@ -83,7 +211,7 @@ void panel_phy_power_on(void)
 }
 
 /* ---------------------------------------------------------------------------
- * ATtiny88 power MCU
+ * ATtiny88 power MCU (probe phase, still on the HP bus)
  * ------------------------------------------------------------------------- */
 void panel_power_mcu_init(void)
 {
@@ -106,11 +234,18 @@ void panel_power_mcu_init(void)
     attiny_write(ATTINY_REG_POWERON, 0);
     attiny_write(ATTINY_REG_PWM, 0); /* known-dark backlight state */
 
-    xTaskCreatePinnedToCore(backlight_task, "blfade", 2048, NULL, 3, NULL, 1);
+    /* HP fade engine: only serves the legacy (no LP takeover) path, e.g.
+     * a GT911 panel. Deleted again by panel_lp_start(). */
+    xTaskCreatePinnedToCore(backlight_task, "blfade", 2048, NULL, 3, &s_bl_task, 1);
 }
 
 void panel_power_on(void)
 {
+    if (s_lp) {
+        uint8_t portb = (uint8_t)lp_cmd(LP_CMD_POWERON, 0, 0);
+        ESP_LOGI(TAG, "panel powered via LP (PORTB=0x%02X, ICN6211 configured)", portb);
+        return;
+    }
     attiny_write(ATTINY_REG_POWERON, 1);
     /* wait for nPWRDWN to go low (PORTB BIT(0)) - typically a few ms */
     for (int i = 0; i < 100; i++) {
@@ -123,9 +258,9 @@ void panel_power_on(void)
 }
 
 /* ---------------------------------------------------------------------------
- * Backlight fade engine: one small task steps PWM toward the target.
- * Single source of truth for the PWM value; set() syncs both variables so
- * direct writes (touch drag) never fight the fade.
+ * Backlight: fade engine lives with the bus owner (LP core after takeover,
+ * a small HP task in legacy mode). set() syncs both variables so direct
+ * writes (touch drag) never fight the fade.
  * ------------------------------------------------------------------------- */
 static volatile uint8_t s_bl_cur = 0;    /* value last written to REG_PWM */
 static volatile uint8_t s_bl_target = 0; /* fade destination */
@@ -154,6 +289,11 @@ static void backlight_task(void *arg)
 
 void panel_backlight_set(uint8_t pwm)
 {
+    if (s_lp) {
+        lp_cmd(LP_CMD_PWM_SET, pwm, 0);
+        s_bl_cur = pwm; /* touch-drag throttle logs read this */
+        return;
+    }
     s_bl_target = pwm;
     s_bl_cur = pwm;
     attiny_write(ATTINY_REG_PWM, pwm);
@@ -161,6 +301,11 @@ void panel_backlight_set(uint8_t pwm)
 
 void panel_backlight_fade(uint8_t target, uint8_t step)
 {
+    if (s_lp) {
+        lp_cmd(LP_CMD_PWM_FADE, target, step);
+        s_bl_target = target;
+        return;
+    }
     s_bl_target = target;
     s_bl_step = step;
 }

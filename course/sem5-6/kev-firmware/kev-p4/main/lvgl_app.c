@@ -39,6 +39,11 @@ static uint32_t tick_cb(void)
  * at the next frame boundary. Synchronous - signal ready immediately. */
 static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
 {
+    static int dbg_n;
+    if (dbg_n < 4) {
+        ESP_LOGI(TAG, "flush %d: area=(%d,%d)-(%d,%d) ptr=%p", dbg_n++,
+                 area->x1, area->y1, area->x2, area->y2, px_map);
+    }
     esp_lcd_panel_draw_bitmap(s_panel,
                               area->x1, area->y1, area->x2 + 1, area->y2 + 1,
                               px_map);
@@ -64,6 +69,7 @@ static void backlight_btn_cb(lv_event_t *e)
 
 static void demo_screen(void)
 {
+    ESP_LOGI(TAG, "demo_screen: building UI");
     lv_obj_t *scr = lv_screen_active();
     lv_obj_set_style_bg_color(scr, lv_color_hex(0x101418), 0);
 
@@ -79,9 +85,6 @@ static void demo_screen(void)
     lv_obj_set_style_radius(ball, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(ball, lv_color_hex(0xE6553A), 0);
     lv_obj_set_style_border_width(ball, 0, 0);
-    lv_obj_set_style_shadow_width(ball, 40, 0);
-    lv_obj_set_style_shadow_color(ball, lv_color_hex(0x000000), 0);
-    lv_obj_set_style_shadow_opa(ball, LV_OPA_50, 0);
     lv_obj_set_scrollable(ball, false);
 
     lv_anim_t a;
@@ -148,6 +151,12 @@ static void lvgl_task(void *arg)
     ESP_LOGI(TAG, "LVGL loop running");
     for (;;) {
         uint32_t next = lv_task_handler();
+        static int hb;
+        if (++hb % 400 == 0) {
+            ESP_LOGI(TAG, "alive, handler returned %u, tick %u, inactive %d",
+                     (unsigned)next, (unsigned)lv_tick_get(),
+                     (int)lv_display_get_inactive_time(NULL));
+        }
         vTaskDelay(pdMS_TO_TICKS(next == 0 ? 5 : (next > 20 ? 20 : next)));
     }
 }

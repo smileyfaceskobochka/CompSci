@@ -16,9 +16,14 @@ CONFIG_FREERTOS_HZ=1000
 
 # LVGL 9: PPA draw unit (fills/blits/images on the 2D DMA engine), bigger
 # internal pool for LVGL objects, FreeRTOS-safe OS layer
+# DRAW_BUF_ALIGN must equal the PSRAM cache line (PPA requirement); stride
+# align must divide the fb stride 800*3=2400 (64 does not, 32 does) or LVGL
+# rejects the DPI frame buffers as too small
 CONFIG_LV_USE_PPA=y
 CONFIG_LV_USE_PPA_IMG=y
 CONFIG_LV_MEM_SIZE=196608
+CONFIG_LV_DRAW_BUF_ALIGN=64
+CONFIG_LV_DRAW_BUF_STRIDE_ALIGN=32
 
 # 16 MB NOR flash on the board (default 2 MB would shrink the app partition)
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y

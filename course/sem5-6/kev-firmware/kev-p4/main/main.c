@@ -33,6 +33,9 @@
 #include "esp_lcd_touch_gt911.h"
 #include "esp_idf_version.h"
 #include "esp_timer.h"
+#include "esp_heap_caps.h"
+#include "esp_private/esp_cache_private.h"
+#include "driver/ppa.h"
 
 static const char *TAG = "kev-p4";
 
@@ -303,6 +306,154 @@ static void touch_init(void)
 }
 
 /* ---------------------------------------------------------------------------
+ * Render loop: double-buffer flip driven by the DPI frame-complete event,
+ * rendering with async PPA fills (zero CPU pixel work).
+ *
+ *  - The DPI engine scans fb[s_scan_fb]; at every frame boundary it restarts
+ *    from the driver's cur_fb_index, so a switch requested via
+ *    esp_lcd_panel_draw_bitmap() (which detects the pointer is inside the
+ *    other framebuffer, flushes just the dirty rows and switches the index)
+ *    takes effect atomically at the next frame - no tearing.
+ *  - Content is produced by queuing PPA fill operations (NON_BLOCKING) into
+ *    the back buffer; the CPU never touches pixels. Image/text rendering can
+ *    use ppa_do_scale_rotate_mirror from internal-SRAM tiles the same way.
+ *  - PPA writes PSRAM behind the CPU L1 cache, so after the fills complete
+ *    we invalidate (M2C) the dirty rows: the write-back flush inside
+ *    draw_bitmap must never push stale L1 lines over PPA data.
+ * ------------------------------------------------------------------------- */
+static esp_lcd_panel_handle_t s_panel;
+static void *s_fbs[DISPLAY_NUM_FB];
+static volatile int s_scan_fb;   /* fb currently displayed by the DPI engine */
+static int s_draw_fb = 1;        /* fb the render task draws into */
+static TaskHandle_t s_render_task;
+static ppa_client_handle_t s_ppa_fill;
+static SemaphoreHandle_t s_ppa_done; /* counting semaphore: one give per fill */
+
+#ifndef MIN
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#endif
+#ifndef MAX
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#endif
+
+/* B,G,R memory order: red, green, blue, yellow, magenta (5 bands of 96 rows) */
+static const uint8_t s_band_bgr[5][3] = {
+    {0x00, 0x00, 0xFF}, {0x00, 0xFF, 0x00}, {0xFF, 0x00, 0x00},
+    {0x00, 0xFF, 0xFF}, {0xFF, 0x00, 0xFF},
+};
+
+static bool IRAM_ATTR on_frame_buf_complete(esp_lcd_panel_handle_t panel,
+                                            esp_lcd_dpi_panel_event_data_t *edata,
+                                            void *user_ctx)
+{
+    BaseType_t hpw = pdFALSE;
+    vTaskNotifyGiveFromISR(s_render_task, &hpw);
+    return hpw == pdTRUE;
+}
+
+static bool IRAM_ATTR ppa_fill_done(ppa_client_handle_t client,
+                                    ppa_event_data_t *event_data,
+                                    void *user_data)
+{
+    BaseType_t hpw = pdFALSE;
+    xSemaphoreGiveFromISR(s_ppa_done, &hpw);
+    return hpw == pdTRUE;
+}
+
+/* queue one PPA fill into fb[fb_idx] (async; produces one s_ppa_done token) */
+static void ppa_fill_rect(int fb_idx, int x0, int y0, int w, int h, const uint8_t bgr[3])
+{
+    ppa_fill_oper_config_t cfg = {
+        .out = {
+            .buffer = s_fbs[fb_idx],
+            .buffer_size = (size_t)DISPLAY_H_RES * DISPLAY_V_RES * 3,
+            .pic_w = DISPLAY_H_RES,
+            .pic_h = DISPLAY_V_RES,
+            .block_offset_x = x0,
+            .block_offset_y = y0,
+            .fill_cm = PPA_FILL_COLOR_MODE_RGB888,
+        },
+        .fill_block_w = w,
+        .fill_block_h = h,
+        .mode = PPA_TRANS_MODE_NON_BLOCKING,
+    };
+    cfg.fill_argb_color.b = bgr[0];
+    cfg.fill_argb_color.g = bgr[1];
+    cfg.fill_argb_color.r = bgr[2];
+    cfg.fill_argb_color.a = 0;
+    ESP_ERROR_CHECK(ppa_do_fill(s_ppa_fill, &cfg));
+}
+
+#define BOX_W 48
+#define BOX_H 48
+#define STEP_X 3
+#define STEP_Y 2
+
+static void render_task(void *arg)
+{
+    /* per-fb last box position: each back buffer only saw its own history */
+    typedef struct { int x, y; } pos_t;
+    pos_t box[DISPLAY_NUM_FB] = {{80, 240}, {80, 240}};
+    int dx = STEP_X, dy = STEP_Y;
+    const int band_rows = DISPLAY_V_RES / 5;
+    const size_t row_bytes = (size_t)DISPLAY_H_RES * 3;
+    static const uint8_t white[3] = {0xFF, 0xFF, 0xFF};
+
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY); /* first frame complete */
+    while (1) {
+        int d = s_draw_fb;
+        pos_t old = box[d];
+        pos_t nb = {old.x + dx, old.y + dy};
+        if (nb.x < 0 || nb.x + BOX_W > DISPLAY_H_RES) { dx = -dx; nb.x = old.x + dx; }
+        if (nb.y < 0 || nb.y + BOX_H > DISPLAY_V_RES) { dy = -dy; nb.y = old.y + dy; }
+
+        /* union dirty rect (old box ghost + new box) */
+        int ux0 = MIN(old.x, nb.x);
+        int uy0 = MIN(old.y, nb.y);
+        int ux1 = MAX(old.x, nb.x) + BOX_W;
+        int uy1 = MAX(old.y, nb.y) + BOX_H;
+
+        /* restore the pattern under the union rect: one fill per band */
+        int nfills = 0;
+        int b_first = uy0 / band_rows;
+        int b_last  = (uy1 - 1) / band_rows;
+        for (int b = b_first; b <= b_last; b++) {
+            int y0 = MAX(uy0, b * band_rows);
+            int y1 = MIN(uy1, (b + 1) * band_rows);
+            ppa_fill_rect(d, 0, y0, DISPLAY_H_RES, y1 - y0, s_band_bgr[b]);
+            nfills++;
+        }
+        /* the moving box itself */
+        ppa_fill_rect(d, nb.x, nb.y, BOX_W, BOX_H, white);
+        nfills++;
+
+        /* wait until every fill has landed */
+        for (int i = 0; i < nfills; i++) {
+            xSemaphoreTake(s_ppa_done, portMAX_DELAY);
+        }
+        /* PPA wrote behind L1: invalidate the dirty rows so the write-back
+         * flush inside draw_bitmap can never push stale lines over them.
+         * M2C requires cache-line-aligned address and size. */
+        size_t align = 0;
+        ESP_ERROR_CHECK(esp_cache_get_alignment(MALLOC_CAP_SPIRAM, &align));
+        uintptr_t inv_start = (uintptr_t)s_fbs[d] + (size_t)uy0 * row_bytes;
+        uintptr_t inv_end = inv_start + (size_t)(uy1 - uy0) * row_bytes;
+        inv_start &= ~(uintptr_t)(align - 1);
+        inv_end = (inv_end + align - 1) & ~(uintptr_t)(align - 1);
+        ESP_ERROR_CHECK(esp_cache_msync((void *)inv_start, inv_end - inv_start,
+                                        ESP_CACHE_MSYNC_FLAG_DIR_M2C));
+        /* flip: pointer inside fb[d] + dirty rect -> driver flushes the rect
+         * and switches scanout to fb[d] at the next frame boundary */
+        ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(s_panel, ux0, uy0, ux1, uy1, s_fbs[d]));
+        s_scan_fb = d;
+        box[d] = nb;
+        s_draw_fb = d ^ 1;
+
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY); /* next frame complete */
+    }
+}
+
+/* ---------------------------------------------------------------------------
  * Fill the DPI frame buffers with a coordinate-encoding diagnostic pattern
  * (RGB888: memory byte order B,G,R):
  *  - 5 horizontal bands of 96 rows: red / green / blue / yellow / magenta
@@ -313,23 +464,17 @@ static void touch_init(void)
  * ------------------------------------------------------------------------- */
 static void draw_color_bars(esp_lcd_panel_handle_t panel)
 {
-    void *fbs[DISPLAY_NUM_FB] = {0};
     ESP_ERROR_CHECK(esp_lcd_dpi_panel_get_frame_buffer(
-        panel, DISPLAY_NUM_FB, &fbs[0], &fbs[1]));
+        panel, DISPLAY_NUM_FB, &s_fbs[0], &s_fbs[1]));
 
     const size_t row_bytes = (size_t)DISPLAY_H_RES * 3;
     const size_t band_rows = DISPLAY_V_RES / 5;
-    /* B,G,R memory order: red, green, blue, yellow, magenta */
-    static const uint8_t bands[5][3] = {
-        {0x00, 0x00, 0xFF}, {0x00, 0xFF, 0x00}, {0xFF, 0x00, 0x00},
-        {0x00, 0xFF, 0xFF}, {0xFF, 0x00, 0xFF},
-    };
     static uint8_t row_template[800 * 3]; /* 1 line, 800 px RGB888 */
 
     for (int i = 0; i < DISPLAY_NUM_FB; i++) {
-        uint8_t *fb = (uint8_t *)fbs[i];
+        uint8_t *fb = (uint8_t *)s_fbs[i];
         for (int b = 0; b < 5; b++) {
-            const uint8_t *c = bands[b];
+            const uint8_t *c = s_band_bgr[b];
             for (int x = 0; x < DISPLAY_H_RES; x++) {
                 /* left half full brightness, right half 50 % */
                 uint8_t k = (x < DISPLAY_H_RES / 2) ? 0xFF : 0x80;
@@ -403,6 +548,7 @@ void app_main(void)
     /* frame buffers exist after new_panel_dpi, but the video stream only
      * starts at panel_init() */
     ESP_ERROR_CHECK(esp_lcd_new_panel_dpi(dsi_bus, &dpi_cfg, &panel));
+    s_panel = panel;
 
     /* 3. Fill both frame buffers BEFORE the stream starts: the panel never
      *    sees a single frame of uninitialized data */
@@ -412,6 +558,25 @@ void app_main(void)
      *    configures the ICN6211, which locks onto the already-running stream) */
     ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
     ESP_LOGI(TAG, "DPI panel started");
+
+    /* 5. Render loop: async PPA fills into the back buffer, flipped on the
+     *    frame-complete event. Task first (the callback needs its handle),
+     *    then the DPI event registration. */
+    s_ppa_done = xSemaphoreCreateCounting(16, 0);
+    ppa_client_config_t ppa_cfg = {
+        .oper_type = PPA_OPERATION_FILL,
+        .max_pending_trans_num = 16, /* queue all fills of a frame at once */
+    };
+    ESP_ERROR_CHECK(ppa_register_client(&ppa_cfg, &s_ppa_fill));
+    ppa_event_callbacks_t ppa_cbs = { .on_trans_done = ppa_fill_done };
+    ESP_ERROR_CHECK(ppa_client_register_event_callbacks(s_ppa_fill, &ppa_cbs));
+    xTaskCreatePinnedToCore(render_task, "render", 4096, NULL, 5, &s_render_task, 0);
+    esp_lcd_dpi_panel_event_callbacks_t dpi_cbs = {
+        .on_frame_buf_complete = on_frame_buf_complete,
+    };
+    ESP_ERROR_CHECK(esp_lcd_dpi_panel_register_event_callbacks(panel, &dpi_cbs, NULL));
+    ESP_LOGI(TAG, "Render loop running (2 FB flip + PPA fills)");
+
     panel_power_on();
 
     /* 5. Backlight */

@@ -17,3 +17,7 @@
 
 esp_lcd_panel_handle_t display_create(void);
 void display_start(esp_lcd_panel_handle_t panel);
+
+/* Fill both frame buffers with the smooth RGB888 gradient
+ * (R = f(x), G = f(y), B = f(x+y)) BEFORE the stream starts. */
+void display_fill_gradient(esp_lcd_panel_handle_t panel);

@@ -7,6 +7,12 @@
  */
 #pragma once
 
+#include <stdint.h>
+
+/* Return the latest touch point (screen coordinates). Returns true when
+ * a finger is down. LVGL-safe: single reader (this task) publishes state. */
+bool touch_get_point(int16_t *x, int16_t *y);
+
 /* Probe the bus, register the touch driver and start the polling task.
  * Returns 0 if a controller was found (and logs touch coordinates). */
 void touch_start(void);

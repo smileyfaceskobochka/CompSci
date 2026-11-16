@@ -2,8 +2,10 @@
 
 #include "display_config.h"
 #include "esp_log.h"
+#include "esp_cache.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_idf_version.h"
+#include <string.h>
 
 static const char *TAG = "display";
 
@@ -61,4 +63,42 @@ void display_start(esp_lcd_panel_handle_t panel)
      * init() streams video */
     ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
     ESP_LOGI(TAG, "DPI panel started");
+}
+
+void display_fill_gradient(esp_lcd_panel_handle_t panel)
+{
+    void *fbs[DISPLAY_NUM_FB];
+    ESP_ERROR_CHECK(esp_lcd_dpi_panel_get_frame_buffer(panel, DISPLAY_NUM_FB, &fbs[0], &fbs[1]));
+    const size_t fb_bytes = DISPLAY_FB_BYTES;
+
+    /* LUTs keep the inner loop division-free */
+    static uint8_t r_lut[DISPLAY_H_RES], b_lut_x[DISPLAY_H_RES], b_lut_y[DISPLAY_V_RES];
+    for (int x = 0; x < DISPLAY_H_RES; x++) {
+        r_lut[x] = (uint8_t)((uint32_t)x * 255 / (DISPLAY_H_RES - 1));
+        b_lut_x[x] = r_lut[x] / 2;
+    }
+    for (int y = 0; y < DISPLAY_V_RES; y++) {
+        b_lut_y[y] = (uint8_t)(((uint32_t)y * 255 / (DISPLAY_V_RES - 1)) / 2);
+    }
+
+    uint8_t *row = (uint8_t *)fbs[0];
+    for (int y = 0; y < DISPLAY_V_RES; y++) {
+        uint8_t g = (uint8_t)(b_lut_y[y] * 2); /* == y*255/479 */
+        uint8_t b_y = b_lut_y[y];
+        for (int x = 0; x < DISPLAY_H_RES; x++) {
+            /* memory byte order: B, G, R */
+            row[(size_t)y * DISPLAY_H_RES * 3 + x * 3 + 0] = b_lut_x[x] + b_y;
+            row[(size_t)y * DISPLAY_H_RES * 3 + x * 3 + 1] = g;
+            row[(size_t)y * DISPLAY_H_RES * 3 + x * 3 + 2] = r_lut[x];
+        }
+    }
+    memcpy(fbs[1], fbs[0], fb_bytes);
+
+    /* CPU wrote the buffers: write back to PSRAM so DSI DMA sees them */
+    for (int i = 0; i < DISPLAY_NUM_FB; i++) {
+        ESP_ERROR_CHECK(esp_cache_msync(fbs[i], fb_bytes,
+                                        ESP_CACHE_MSYNC_FLAG_DIR_C2M |
+                                        ESP_CACHE_MSYNC_FLAG_UNALIGNED));
+    }
+    ESP_LOGI(TAG, "smooth gradient drawn");
 }

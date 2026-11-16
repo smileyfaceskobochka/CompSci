@@ -14,6 +14,12 @@ CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768
 
 CONFIG_FREERTOS_HZ=1000
 
+# LVGL 9: PPA draw unit (fills/blits/images on the 2D DMA engine), bigger
+# internal pool for LVGL objects, FreeRTOS-safe OS layer
+CONFIG_LV_USE_PPA=y
+CONFIG_LV_USE_PPA_IMG=y
+CONFIG_LV_MEM_SIZE=196608
+
 # 16 MB NOR flash on the board (default 2 MB would shrink the app partition)
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_ESPTOOLPY_FLASHSIZE="16MB"

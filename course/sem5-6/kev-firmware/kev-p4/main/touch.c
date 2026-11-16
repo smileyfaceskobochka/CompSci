@@ -14,6 +14,7 @@
 
 #include "panel.h"
 #include "display_config.h"
+#include "lvgl_app.h"
 
 static const char *TAG = "touch";
 
@@ -32,6 +33,11 @@ static const char *TAG = "touch";
 /* raw device handle + controller kind for register-level access */
 static i2c_master_dev_handle_t s_ft_raw;
 static bool s_is_ft5x06;
+
+/* latest touch point, published by the polling task for LVGL's indev */
+static portMUX_TYPE s_point_mux = portMUX_INITIALIZER_UNLOCKED;
+static volatile int16_t s_pt_x, s_pt_y;
+static volatile bool s_pt_down = false;
 
 static uint8_t ft_read_reg(uint8_t reg)
 {
@@ -150,6 +156,11 @@ static void touch_task(void *arg)
             } else {
                 backlight_drag(data[0].y, false);
             }
+            portENTER_CRITICAL(&s_point_mux);
+            s_pt_x = (int16_t)data[0].x;
+            s_pt_y = (int16_t)data[0].y;
+            s_pt_down = true;
+            portEXIT_CRITICAL(&s_point_mux);
             /* throttle repeat logs while a finger stays down */
             static int64_t last_log = 0;
             int64_t now = esp_timer_get_time();
@@ -158,9 +169,14 @@ static void touch_task(void *arg)
                          (unsigned)points, data[0].x, data[0].y);
                 last_log = now;
             }
-        } else if (was_touched && s_is_ft5x06 && s_ft_raw) {
-            /* release: the FT5x06 latches GESTURE_ID (0x01) here */
-            gesture_handle(ft_read_reg(0x01));
+        } else {
+            portENTER_CRITICAL(&s_point_mux);
+            s_pt_down = false;
+            portEXIT_CRITICAL(&s_point_mux);
+            if (was_touched && s_is_ft5x06 && s_ft_raw) {
+                /* release: the FT5x06 latches GESTURE_ID (0x01) here */
+                gesture_handle(ft_read_reg(0x01));
+            }
         }
         was_touched = touched;
         /* 10 ms poll matches the tuned controller report period */
@@ -253,4 +269,18 @@ void touch_start(void)
     }
 
     xTaskCreatePinnedToCore(touch_task, "touch", 4096, NULL, 4, NULL, 1);
+
+    /* hand the controller to LVGL as a pointer device (LVGL polls shared
+     * state; this task remains the single I2C reader) */
+    lvgl_input_attach(s_tp);
+}
+
+bool touch_get_point(int16_t *x, int16_t *y)
+{
+    portENTER_CRITICAL(&s_point_mux);
+    *x = s_pt_x;
+    *y = s_pt_y;
+    bool down = s_pt_down;
+    portEXIT_CRITICAL(&s_point_mux);
+    return down;
 }

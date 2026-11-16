@@ -21,7 +21,7 @@
 #include "display_config.h"
 #include "panel.h"
 #include "display.h"
-#include "render.h"
+#include "lvgl_app.h"
 #include "bench.h"
 #include "touch.h"
 
@@ -41,27 +41,28 @@ void app_main(void)
     esp_lcd_panel_handle_t panel = display_create();
 
     /* 3. Fill both frame buffers BEFORE the stream starts: the panel never
-     *    sees a single frame of uninitialized data. The render task stays
-     *    gated until render_go(). */
-    render_start(panel);
+     *    sees a single frame of uninitialized data */
+    display_fill_gradient(panel);
 
-    /* 4. M1 benchmarks, pass 1: idle bus (no scanout, no UI) */
+    /* 4. LVGL: init + display (DIRECT, the 2 DPI FBs) + gated task */
+    lvgl_start(panel);
+
+    /* 5. M1 benchmarks, pass 1: idle bus (no scanout, no UI) */
     bench_run(false);
 
-    /* 5. Start streaming valid content, then power the panel up (its MCU
+    /* 6. Start streaming valid content, then power the panel up (its MCU
      *    configures the ICN6211, which locks onto the already-running stream) */
     display_start(panel);
 
-    /* 6. M1 benchmarks, pass 2: scanout streaming - same numbers with
-     *    the 69 MB/s DSI read competing for PSRAM/DMA2D bandwidth */
+    /* 7. M1 benchmarks, pass 2: scanout streaming */
     bench_run(true);
 
-    /* 7. Release the render loop, then panel power + backlight + touch */
-    render_go();
+    /* 8. Release the LVGL loop, then panel power + backlight */
+    lvgl_go();
 
     panel_power_on();
     panel_backlight_on();
 
-    /* 8. Touch polling (its own task) */
+    /* 9. Touch polling (its own task; publishes points for the LVGL indev) */
     touch_start();
 }

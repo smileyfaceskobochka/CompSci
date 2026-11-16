@@ -5,8 +5,10 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "esp_attr.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_mipi_dsi.h"
 
@@ -24,6 +26,7 @@ static lv_display_t *s_disp;
 static esp_lcd_touch_handle_t s_tp;
 static lv_obj_t *s_coord_label;
 static volatile bool s_go = false;
+static SemaphoreHandle_t s_vsync_sem; /* given from the DPI ISR */
 
 static void touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data);
 
@@ -36,18 +39,26 @@ static uint32_t tick_cb(void)
 /* ----------------------------------------------------------------- flush --- */
 /* px_map always points inside one of the DPI frame buffers (DIRECT mode):
  * the driver detects that, write-backs the dirty rows and switches scanout
- * at the next frame boundary. Synchronous - signal ready immediately. */
+ * at the next frame boundary. We then wait for that boundary to actually
+ * happen (vsync-true): lv_display_flush_ready fires only after the switch
+ * commits, so LVGL's buffer-sync logic never runs against a stale base. */
 static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
 {
-    static int dbg_n;
-    if (dbg_n < 4) {
-        ESP_LOGI(TAG, "flush %d: area=(%d,%d)-(%d,%d) ptr=%p", dbg_n++,
-                 area->x1, area->y1, area->x2, area->y2, px_map);
-    }
     esp_lcd_panel_draw_bitmap(s_panel,
                               area->x1, area->y1, area->x2 + 1, area->y2 + 1,
                               px_map);
+    xSemaphoreTake(s_vsync_sem, portMAX_DELAY);
     lv_display_flush_ready(disp);
+}
+
+/* DPI ISR: fires when the frame buffer switch has taken effect. */
+static bool IRAM_ATTR dpi_vsync_cb(esp_lcd_panel_handle_t panel,
+                                   esp_lcd_dpi_panel_event_data_t *edata,
+                                   void *user_ctx)
+{
+    BaseType_t need_yield = pdFALSE;
+    xSemaphoreGiveFromISR(s_vsync_sem, &need_yield);
+    return need_yield == pdTRUE;
 }
 
 /* ------------------------------------------------------------------ demo --- */
@@ -69,7 +80,6 @@ static void backlight_btn_cb(lv_event_t *e)
 
 static void demo_screen(void)
 {
-    ESP_LOGI(TAG, "demo_screen: building UI");
     lv_obj_t *scr = lv_screen_active();
     lv_obj_set_style_bg_color(scr, lv_color_hex(0x101418), 0);
 
@@ -151,12 +161,6 @@ static void lvgl_task(void *arg)
     ESP_LOGI(TAG, "LVGL loop running");
     for (;;) {
         uint32_t next = lv_task_handler();
-        static int hb;
-        if (++hb % 400 == 0) {
-            ESP_LOGI(TAG, "alive, handler returned %u, tick %u, inactive %d",
-                     (unsigned)next, (unsigned)lv_tick_get(),
-                     (int)lv_display_get_inactive_time(NULL));
-        }
         vTaskDelay(pdMS_TO_TICKS(next == 0 ? 5 : (next > 20 ? 20 : next)));
     }
 }
@@ -169,6 +173,9 @@ void lvgl_start(esp_lcd_panel_handle_t panel)
 
     lv_tick_set_cb(tick_cb);
 
+    s_vsync_sem = xSemaphoreCreateBinary();
+    configASSERT(s_vsync_sem);
+
     /* the DPI frame buffers are the LVGL buffers (DIRECT, double buffered) */
     void *fbs[DISPLAY_NUM_FB];
     ESP_ERROR_CHECK(esp_lcd_dpi_panel_get_frame_buffer(panel, DISPLAY_NUM_FB, &fbs[0], &fbs[1]));
@@ -177,7 +184,14 @@ void lvgl_start(esp_lcd_panel_handle_t panel)
     lv_display_set_buffers(s_disp, fbs[0], fbs[1], DISPLAY_FB_BYTES,
                            LV_DISPLAY_RENDER_MODE_DIRECT);
     lv_display_set_flush_cb(s_disp, flush_cb);
-    ESP_LOGI(TAG, "display created (DIRECT, %d FBs, RGB888)", DISPLAY_NUM_FB);
+
+    /* frame-boundary notifications for the vsync-true flush */
+    esp_lcd_dpi_panel_event_callbacks_t cbs = {
+        .on_frame_buf_complete = dpi_vsync_cb,
+    };
+    ESP_ERROR_CHECK(esp_lcd_dpi_panel_register_event_callbacks(panel, &cbs, NULL));
+
+    ESP_LOGI(TAG, "display created (DIRECT, %d FBs, RGB888, vsync-true)", DISPLAY_NUM_FB);
 
     xTaskCreatePinnedToCore(lvgl_task, "lvgl", 8192, NULL, 4, NULL, 1);
 }

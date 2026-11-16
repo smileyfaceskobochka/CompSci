@@ -1,0 +1,29 @@
+/*
+ * Panel-side power hardware: MIPI-DSI PHY rail, the panel's ATtiny88 MCU
+ * and the I2C bus they share with the touch controller.
+ *
+ * Panel facts (see README):
+ *  - The bridge is an ICN6211, not a TC358762 (raspberrypi/linux#6414):
+ *    the ATtiny88 firmware configures it at power-up; the host only streams
+ *    video. DSI register access is impossible (no bus turn-around answer).
+ *  - Powering the panel off drops the bridge config and clears whatever
+ *    the glass was showing; POWERON=0 at boot is what keeps old session
+ *    content (ghost frames) off the screen.
+ */
+#pragma once
+
+#include "driver/i2c_master.h"
+
+/* LDO3 @ 2.5 V feeds VDD_MIPI_DPHY on this board (rev>=3 silicon) */
+void panel_phy_power_on(void);
+
+/* Bring up the panel I2C bus and the ATtiny88; cuts panel power at boot */
+void panel_power_mcu_init(void);
+
+/* Power the panel up; its MCU configures the ICN6211 at power-on */
+void panel_power_on(void);
+
+void panel_backlight_on(void);
+
+/* Shared I2C bus (GPIO7=SDA, GPIO8=SCL) - also used by the touch driver */
+i2c_master_bus_handle_t panel_i2c_bus(void);

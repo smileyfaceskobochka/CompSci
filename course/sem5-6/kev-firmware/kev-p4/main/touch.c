@@ -17,7 +17,7 @@
 
 static const char *TAG = "touch";
 
-#define TOUCH_I2C_SPEED_HZ       (100 * 1000)
+#define TOUCH_I2C_SPEED_HZ       (100 * 1000) /* 400 kHz reads mis-sample on this wiring */
 
 /* FT5x06 gesture IDs (GESTURE_ID register 0x01, latched on release) */
 #define FT_GEST_NONE         0x00
@@ -32,6 +32,13 @@ static const char *TAG = "touch";
 /* raw device handle + controller kind for register-level access */
 static i2c_master_dev_handle_t s_ft_raw;
 static bool s_is_ft5x06;
+
+static uint8_t ft_read_reg(uint8_t reg)
+{
+    uint8_t val = 0;
+    ESP_ERROR_CHECK(i2c_master_transmit_receive(s_ft_raw, &reg, 1, &val, 1, 100));
+    return val;
+}
 
 /* Backlight drag gesture: 1 px of vertical drag = 1 PWM step, so the
  * full range is a bit more than half the screen height. */
@@ -153,14 +160,11 @@ static void touch_task(void *arg)
             }
         } else if (was_touched && s_is_ft5x06 && s_ft_raw) {
             /* release: the FT5x06 latches GESTURE_ID (0x01) here */
-            uint8_t g = 0;
-            if (i2c_master_transmit_receive(s_ft_raw, (uint8_t[]){0x01}, 1,
-                                            &g, 1, 100) == ESP_OK) {
-                gesture_handle(g);
-            }
+            gesture_handle(ft_read_reg(0x01));
         }
         was_touched = touched;
-        vTaskDelay(pdMS_TO_TICKS(50));
+        /* 10 ms poll matches the tuned controller report period */
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
 
@@ -214,13 +218,15 @@ void touch_start(void)
             .scl_speed_hz = TOUCH_I2C_SPEED_HZ,
         };
         ESP_ERROR_CHECK(i2c_master_bus_add_device(bus, &raw_cfg, &s_ft_raw));
-        uint8_t mode = 0, firm = 0, ven = 0, status = 0;
-        i2c_master_transmit_receive(s_ft_raw, (uint8_t[]){0x00}, 1, &mode, 1, 100);
-        i2c_master_transmit_receive(s_ft_raw, (uint8_t[]){0xA6}, 1, &firm, 1, 100);
-        i2c_master_transmit_receive(s_ft_raw, (uint8_t[]){0xA8}, 1, &ven, 1, 100);
-        i2c_master_transmit_receive(s_ft_raw, (uint8_t[]){0x02}, 1, &status, 1, 100);
+        uint8_t mode = ft_read_reg(0x00), firm = ft_read_reg(0xA6);
+        uint8_t ven = ft_read_reg(0xA8), status = ft_read_reg(0x02);
         ESP_LOGI(TAG, "FT5x06 raw: mode=0x%02X firm=0x%02X vendor=0x%02X status=0x%02X",
                  mode, firm, ven, status);
+        /* Note: this panel's controller ignores ID_G_* config writes (0x88
+         * PERIODACTIVE / 0x89 PERIODMONITOR read back 0xFF; threshold stays
+         * at its panel default 45) even via the datasheet test-mode path.
+         * Its default 60 fps scan + our 10 ms poll already sample every
+         * report, so the drag feel is report-limited, not poll-limited. */
     }
     s_is_ft5x06 = (kind == TP_FT5X06);
 

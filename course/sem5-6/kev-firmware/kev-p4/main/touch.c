@@ -19,6 +19,60 @@ static const char *TAG = "touch";
 
 #define TOUCH_I2C_SPEED_HZ       (100 * 1000)
 
+/* Backlight drag gesture: 1 px of vertical drag = 1 PWM step, so the
+ * full range is a bit more than half the screen height. */
+#define BACKLIGHT_DRAG_DEADZONE  10   /* px before a drag starts adjusting */
+
+/* Vertical drag (first touch point): up = brighter, down = dimmer.
+ * Touch coordinates are already mirrored to screen space (0,0 top-left). */
+static void backlight_drag(int y, bool touch_begin)
+{
+    static int level = 255;      /* current PWM value */
+    static int last_y = 0;
+    static int drag_dist = 0;    /* accumulated px since touch-down */
+    static bool dragging = false;
+    static int64_t last_log = 0;
+
+    if (touch_begin) {
+        last_y = y;
+        drag_dist = 0;
+        dragging = false;
+        return;
+    }
+
+    int dy = last_y - y; /* up (y decreasing) is positive */
+    last_y = y;
+    drag_dist += dy;
+
+    if (!dragging) {
+        if (drag_dist > BACKLIGHT_DRAG_DEADZONE || drag_dist < -BACKLIGHT_DRAG_DEADZONE) {
+            dragging = true;
+        } else {
+            return;
+        }
+    }
+
+    if (dy == 0) {
+        return;
+    }
+    int new_level = level + dy;
+    if (new_level > 255) {
+        new_level = 255;
+    }
+    if (new_level < 0) {
+        new_level = 0;
+    }
+    if (new_level != level) {
+        level = new_level;
+        panel_backlight_set((uint8_t)level);
+        int64_t now = esp_timer_get_time();
+        if (now - last_log > 500000) {
+            ESP_LOGI(TAG, "Backlight PWM=%d", level);
+            last_log = now;
+        }
+    }
+}
+
 static esp_lcd_touch_handle_t s_tp;
 
 /* Polling task: read points, log (throttled) coordinates. */
@@ -38,6 +92,11 @@ static void touch_task(void *arg)
                                CONFIG_ESP_LCD_TOUCH_MAX_POINTS);
         bool touched = points > 0;
         if (touched) {
+            if (!was_touched) {
+                backlight_drag(data[0].y, true);
+            } else {
+                backlight_drag(data[0].y, false);
+            }
             /* throttle repeat logs while a finger stays down */
             static int64_t last_log = 0;
             int64_t now = esp_timer_get_time();

@@ -119,7 +119,12 @@ void panel_power_on(void)
 
 void panel_backlight_on(void)
 {
-    attiny_write(ATTINY_REG_PWM, 255);   /* full brightness */
+    panel_backlight_set(255);            /* full brightness */
     attiny_write(ATTINY_REG_PORTA, 0x04); /* same orientation as RPi firmware */
     ESP_LOGI(TAG, "Backlight on (ATTINY88 PWM=255)");
+}
+
+void panel_backlight_set(uint8_t pwm)
+{
+    attiny_write(ATTINY_REG_PWM, pwm);
 }

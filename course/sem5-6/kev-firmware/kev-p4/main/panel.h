@@ -25,5 +25,8 @@ void panel_power_on(void);
 
 void panel_backlight_on(void);
 
+/* Set backlight PWM directly (0-255), e.g. from a touch gesture */
+void panel_backlight_set(uint8_t pwm);
+
 /* Shared I2C bus (GPIO7=SDA, GPIO8=SCL) - also used by the touch driver */
 i2c_master_bus_handle_t panel_i2c_bus(void);

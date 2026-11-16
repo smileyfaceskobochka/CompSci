@@ -121,3 +121,6 @@ labs/OSArch/lab2/code/
 
 # Вложенный клон kev — живёт в своём форке github.com/smileyfaceskobochka/kev
 course/sem5-6/kev/
+
+# Кев-P4 вынесен в отдельный репозиторий (kev-firmware/kev-p4)
+course/sem5-6/kev-firmware/kev-p4/

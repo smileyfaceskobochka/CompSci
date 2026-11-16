@@ -73,46 +73,59 @@ static volatile uint8_t s_pwm_target;
 static volatile uint8_t s_pwm_step;
 
 /* --------------------------------------------------------------- mailbox --- */
+/* Consume every pending ring entry. Result commands (RD / POWERON)
+ * publish into rd_result, then ack. Fence order: entries and results
+ * are written before the ack counter that publishes them. */
 static void cmd_execute(void)
 {
-    lp_fence(); /* args were published under the same fence as cmd_seq */
-
-    switch (touch_shared.cmd) {
-    case LP_CMD_ATTINY_WR:
-        attiny_write((uint8_t)touch_shared.arg0, (uint8_t)touch_shared.arg1);
-        break;
-
-    case LP_CMD_ATTINY_RD:
-        touch_shared.arg1 = attiny_read((uint8_t)touch_shared.arg0);
-        break;
-
-    case LP_CMD_POWERON:
-        attiny_write(ATTINY_REG_POWERON, 1);
-        /* wait for nPWRDWN to go low (PORTB BIT(0)) - typically a few ms */
-        for (int i = 0; i < 100; i++) {
-            if (attiny_read(ATTINY_REG_PORTB) & 1) {
-                break;
-            }
-            ulp_lp_core_delay_us(1000);
+    for (;;) {
+        uint32_t acked = touch_shared.cmd_acked;
+        if ((uint32_t)(touch_shared.cmd_seq - acked) == 0) {
+            break;
         }
-        touch_shared.arg1 = attiny_read(ATTINY_REG_PORTB);
-        break;
+        lp_touch_cmd_t *e = &touch_shared.queue[acked % LP_CMD_QUEUE_LEN];
+        lp_fence(); /* slot content was published under the seq bump */
 
-    case LP_CMD_PWM_SET:
-        s_pwm_cur = s_pwm_target = (uint8_t)touch_shared.arg0;
-        attiny_write(ATTINY_REG_PWM, s_pwm_cur);
-        break;
+        uint32_t result = 0;
+        switch (e->cmd) {
+        case LP_CMD_ATTINY_WR:
+            attiny_write((uint8_t)e->arg0, (uint8_t)e->arg1);
+            break;
 
-    case LP_CMD_PWM_FADE:
-        s_pwm_target = (uint8_t)touch_shared.arg0;
-        s_pwm_step = (uint8_t)(touch_shared.arg1 ? touch_shared.arg1 : 1);
-        break;
+        case LP_CMD_ATTINY_RD:
+            result = attiny_read((uint8_t)e->arg0);
+            break;
 
-    default:
-        break;
+        case LP_CMD_POWERON:
+            attiny_write(ATTINY_REG_POWERON, 1);
+            /* wait for nPWRDWN to go low (PORTB BIT(0)) - typically a few ms */
+            for (int i = 0; i < 100; i++) {
+                if (attiny_read(ATTINY_REG_PORTB) & 1) {
+                    break;
+                }
+                ulp_lp_core_delay_us(1000);
+            }
+            result = attiny_read(ATTINY_REG_PORTB);
+            break;
+
+        case LP_CMD_PWM_SET:
+            s_pwm_cur = s_pwm_target = (uint8_t)e->arg0;
+            attiny_write(ATTINY_REG_PWM, s_pwm_cur);
+            break;
+
+        case LP_CMD_PWM_FADE:
+            s_pwm_target = (uint8_t)e->arg0;
+            s_pwm_step = (uint8_t)(e->arg1 ? e->arg1 : 1);
+            break;
+
+        default:
+            break;
+        }
+
+        touch_shared.rd_result = result;
+        lp_fence(); /* result visible before the ack publishes it */
+        touch_shared.cmd_acked = acked + 1;
     }
-
-    touch_shared.cmd_done_seq = touch_shared.cmd_seq;
 }
 
 static void fade_step(void)
@@ -173,7 +186,7 @@ int main (void)
     touch_shared.touch_seq = 0;
 
     for (;;) {
-        if (touch_shared.cmd_seq != touch_shared.cmd_done_seq) {
+        if (touch_shared.cmd_seq != touch_shared.cmd_acked) {
             cmd_execute();
         }
         fade_step();

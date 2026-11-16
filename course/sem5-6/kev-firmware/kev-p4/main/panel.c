@@ -74,37 +74,40 @@ i2c_master_bus_handle_t panel_i2c_bus(void)
  * ------------------------------------------------------------------------- */
 static bool s_lp; /* true = LP core owns the bus, attiny_* use the mailbox */
 
-/* Post a command and wait for the LP core to execute it. Returns arg1
- * (result for RD-type commands). Single-poster design: every mailbox user
- * runs from main() or the touch task, never concurrently. */
-static uint32_t lp_cmd(uint32_t cmd, uint32_t a0, uint32_t a1)
+/* Post a command on the ring. Non-result commands (WR / PWM_SET /
+ * PWM_FADE) return immediately - the LP core consumes them at its next
+ * 10 ms tick, so event callbacks inside LVGL and the drag path never
+ * stall a frame. Result commands wait for the ack and return rd_result.
+ * Single-poster design: every mailbox user runs from main() or the
+ * touch task, never concurrently. */
+static uint32_t lp_cmd(uint32_t cmd, uint32_t a0, uint32_t a1, bool need_result)
 {
     volatile lp_touch_shared_t *sh = lp_touch_shared();
 
-    /* wait for the previous command to be consumed (LP ticks at 10 ms) */
-    for (int i = 0; i < 100; i++) {
-        if ((int32_t)(sh->cmd_done_seq - sh->cmd_seq) >= 0) {
-            break;
-        }
+    uint32_t seq = sh->cmd_seq;
+    /* ring full = LP stalled a whole ring: bounded wait, then drop */
+    for (int i = 0; i < 100 && (uint32_t)(seq - sh->cmd_acked) >= LP_CMD_QUEUE_LEN; i++) {
         vTaskDelay(pdMS_TO_TICKS(1));
+        seq = sh->cmd_seq;
+    }
+    lp_touch_cmd_t *e = (lp_touch_cmd_t *)&sh->queue[seq % LP_CMD_QUEUE_LEN];
+    e->cmd = cmd;
+    e->arg0 = a0;
+    e->arg1 = a1;
+    __asm__ volatile ("fence" ::: "memory"); /* slot visible before seq */
+    sh->cmd_seq = seq + 1;
+
+    if (!need_result) {
+        return 0;
     }
 
-    sh->cmd = cmd;
-    sh->arg0 = a0;
-    sh->arg1 = a1;
-    __asm__ volatile ("fence" ::: "memory"); /* args visible before seq */
-    uint32_t seq = sh->cmd_seq + 1;
-    sh->cmd_seq = seq;
-
-    /* LP loop is 10 ms; POWERON polls the ATtiny inside the firmware, so
-     * allow ~1 s worst case */
-    for (int i = 0; i < 100; i++) {
-        if ((int32_t)(sh->cmd_done_seq - seq) >= 0) {
+    for (int i = 0; i < 200; i++) {
+        if ((int32_t)(sh->cmd_acked - (seq + 1)) >= 0) {
             break;
         }
         vTaskDelay(pdMS_TO_TICKS(10));
     }
-    return sh->arg1;
+    return sh->rd_result;
 }
 
 void panel_lp_start(bool touch_en, uint8_t touch_addr)
@@ -130,8 +133,8 @@ void panel_lp_start(bool touch_en, uint8_t touch_addr)
     /* config after load (load zeroes LP RAM), before run */
     volatile lp_touch_shared_t *sh = lp_touch_shared();
     sh->cmd_seq = 0;
-    sh->cmd_done_seq = 0;
-    sh->cmd = LP_CMD_NONE;
+    sh->cmd_acked = 0;
+    sh->rd_result = 0;
     sh->touch_en = touch_en;
     sh->touch_addr = touch_addr;
 
@@ -176,7 +179,7 @@ void panel_lp_start(bool touch_en, uint8_t touch_addr)
 static void attiny_write(uint8_t reg, uint8_t val)
 {
     if (s_lp) {
-        lp_cmd(LP_CMD_ATTINY_WR, reg, val);
+        lp_cmd(LP_CMD_ATTINY_WR, reg, val, false);
         return;
     }
     uint8_t buf[2] = { reg, val };
@@ -186,7 +189,7 @@ static void attiny_write(uint8_t reg, uint8_t val)
 static uint8_t attiny_read(uint8_t reg)
 {
     if (s_lp) {
-        return (uint8_t)lp_cmd(LP_CMD_ATTINY_RD, reg, 0);
+        return (uint8_t)lp_cmd(LP_CMD_ATTINY_RD, reg, 0, true);
     }
     uint8_t val = 0;
     ESP_ERROR_CHECK(i2c_master_transmit_receive(s_attiny, &reg, 1, &val, 1, 100));
@@ -242,7 +245,7 @@ void panel_power_mcu_init(void)
 void panel_power_on(void)
 {
     if (s_lp) {
-        uint8_t portb = (uint8_t)lp_cmd(LP_CMD_POWERON, 0, 0);
+        uint8_t portb = (uint8_t)lp_cmd(LP_CMD_POWERON, 0, 0, true);
         ESP_LOGI(TAG, "panel powered via LP (PORTB=0x%02X, ICN6211 configured)", portb);
         return;
     }
@@ -290,7 +293,7 @@ static void backlight_task(void *arg)
 void panel_backlight_set(uint8_t pwm)
 {
     if (s_lp) {
-        lp_cmd(LP_CMD_PWM_SET, pwm, 0);
+        lp_cmd(LP_CMD_PWM_SET, pwm, 0, false);
         s_bl_cur = pwm; /* touch-drag throttle logs read this */
         return;
     }
@@ -302,7 +305,7 @@ void panel_backlight_set(uint8_t pwm)
 void panel_backlight_fade(uint8_t target, uint8_t step)
 {
     if (s_lp) {
-        lp_cmd(LP_CMD_PWM_FADE, target, step);
+        lp_cmd(LP_CMD_PWM_FADE, target, step, false);
         s_bl_target = target;
         return;
     }

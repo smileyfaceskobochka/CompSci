@@ -11,10 +11,16 @@
  * never hit the HP data cache and cannot return stale lines - no msync
  * needed on either side.
  *
- * Protocol: HP fills cmd/arg0/arg1, then bumps cmd_seq (fence) - LP
- * executes at its next 10 ms tick and acks by copying cmd_seq to
- * cmd_done_seq. Touch samples are published lock-free: fields first,
- * touch_seq++ last (an odd touch_seq means "mid-publish", readers retry).
+ * Commands: an 8-deep ring. HP fills queue[cmd_seq % 8], fences, then
+ * bumps cmd_seq - never blocking (it only waits when the ring is full,
+ * i.e. the LP core missed 8 ticks). The LP core consumes every pending
+ * entry each 10 ms tick and bumps cmd_acked. Result commands (RD /
+ * POWERON) additionally wait for their ack and read rd_result. This
+ * keeps PWM_SET/PWM_FADE/ATTINY_WR calls O(0) on the HP side so events
+ * inside LVGL (button click) and the drag path never stall a frame.
+ *
+ * Touch samples are published lock-free: fields first, touch_seq++ last
+ * (an odd touch_seq means "mid-publish", readers retry).
  */
 #pragma once
 
@@ -25,23 +31,30 @@
 #define LP_TOUCH_RES_X  800
 #define LP_TOUCH_RES_Y  480
 
-/* HP -> LP commands (cmd field) */
+/* HP -> LP commands (lp_touch_cmd_t.cmd field) */
 #define LP_CMD_NONE        0u
 #define LP_CMD_ATTINY_WR   1u  /* arg0 = reg, arg1 = val                    */
-#define LP_CMD_ATTINY_RD   2u  /* arg0 = reg -> result in arg1              */
-#define LP_CMD_POWERON     3u  /* POWERON=1, poll PORTB ready -> arg1=PORTB */
+#define LP_CMD_ATTINY_RD   2u  /* arg0 = reg -> result in rd_result         */
+#define LP_CMD_POWERON     3u  /* POWERON=1, poll PORTB ready -> rd_result  */
 #define LP_CMD_PWM_SET     4u  /* arg0 = pwm (immediate)                    */
 #define LP_CMD_PWM_FADE    5u  /* arg0 = target, arg1 = units per tick      */
 
 #define LP_CMD_MAX          LP_CMD_PWM_FADE
 
+#define LP_CMD_QUEUE_LEN    8u  /* power of two */
+
 typedef struct {
-    /* --- HP -> LP command mailbox --- */
-    volatile uint32_t cmd_seq;      /* HP bumps when a new cmd is posted   */
-    volatile uint32_t cmd_done_seq; /* LP acks after executing             */
     volatile uint32_t cmd;
     volatile uint32_t arg0;
     volatile uint32_t arg1;
+} lp_touch_cmd_t;
+
+typedef struct {
+    /* --- HP -> LP command ring --- */
+    volatile uint32_t cmd_seq;      /* HP bumps after filling a slot       */
+    volatile uint32_t cmd_acked;    /* LP bumps after executing a slot     */
+    volatile uint32_t rd_result;    /* result of the last RD-type command  */
+    lp_touch_cmd_t queue[LP_CMD_QUEUE_LEN];
 
     /* --- config, written by HP after load / before run --- */
     volatile uint32_t touch_en;     /* 1 = LP polls the FT5x06             */

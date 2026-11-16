@@ -196,18 +196,17 @@ static void attiny_init(void)
  * ------------------------------------------------------------------------- */
 /* Power the panel up. The ATtiny88 firmware configures the ICN6211 bridge
  * at power-on; the host only needs to stream video in the right format. */
-static void panel_prepare(void)
+static void panel_power_on(void)
 {
     attiny_write(ATTINY_REG_POWERON, 1);
-    /* wait for nPWRDWN to go low (PORTB BIT(0)) */
+    /* wait for nPWRDWN to go low (PORTB BIT(0)) - typically a few ms */
     for (int i = 0; i < 100; i++) {
         if (attiny_read(ATTINY_REG_PORTB) & 1) {
             break;
         }
         vTaskDelay(pdMS_TO_TICKS(1));
     }
-    vTaskDelay(pdMS_TO_TICKS(100));
-    ESP_LOGI(TAG, "panel prepared (ICN6211 configured by its MCU)");
+    ESP_LOGI(TAG, "panel powered (ICN6211 configured by its MCU)");
 }
 
 static void backlight_on(void)
@@ -309,6 +308,8 @@ static void touch_init(void)
  *  - 5 horizontal bands of 96 rows: red / green / blue / yellow / magenta
  *    -> shows exactly how fb rows map onto the glass (shift/wrap/scale)
  *  - left half full brightness, right half 50% -> horizontal mapping check
+ * Fast version: one row template per band, memcpy to the other 95 rows
+ * (~1 ms per buffer instead of ~300 ms byte-by-byte).
  * ------------------------------------------------------------------------- */
 static void draw_color_bars(esp_lcd_panel_handle_t panel)
 {
@@ -316,29 +317,33 @@ static void draw_color_bars(esp_lcd_panel_handle_t panel)
     ESP_ERROR_CHECK(esp_lcd_dpi_panel_get_frame_buffer(
         panel, DISPLAY_NUM_FB, &fbs[0], &fbs[1]));
 
-    const size_t fb_bytes = DISPLAY_H_RES * DISPLAY_V_RES * 3;
-    /* B,G,R memory order: red, green, blue, yellow, magenta (original order) */
+    const size_t row_bytes = (size_t)DISPLAY_H_RES * 3;
+    const size_t band_rows = DISPLAY_V_RES / 5;
+    /* B,G,R memory order: red, green, blue, yellow, magenta */
     static const uint8_t bands[5][3] = {
         {0x00, 0x00, 0xFF}, {0x00, 0xFF, 0x00}, {0xFF, 0x00, 0x00},
         {0x00, 0xFF, 0xFF}, {0xFF, 0x00, 0xFF},
     };
-    /* Full-brightness left half, 50% right half: horizontal mapping check. */
+    static uint8_t row_template[800 * 3]; /* 1 line, 800 px RGB888 */
 
     for (int i = 0; i < DISPLAY_NUM_FB; i++) {
         uint8_t *fb = (uint8_t *)fbs[i];
-        for (int y = 0; y < DISPLAY_V_RES; y++) {
-            const uint8_t *c = bands[y / 96];
-            uint8_t *row = fb + (size_t)y * DISPLAY_H_RES * 3;
+        for (int b = 0; b < 5; b++) {
+            const uint8_t *c = bands[b];
             for (int x = 0; x < DISPLAY_H_RES; x++) {
                 /* left half full brightness, right half 50 % */
                 uint8_t k = (x < DISPLAY_H_RES / 2) ? 0xFF : 0x80;
-                row[x * 3 + 0] = (c[0] * k) >> 8;
-                row[x * 3 + 1] = (c[1] * k) >> 8;
-                row[x * 3 + 2] = (c[2] * k) >> 8;
+                row_template[x * 3 + 0] = (c[0] * k) >> 8;
+                row_template[x * 3 + 1] = (c[1] * k) >> 8;
+                row_template[x * 3 + 2] = (c[2] * k) >> 8;
+            }
+            uint8_t *band = fb + (size_t)b * band_rows * row_bytes;
+            for (size_t y = 0; y < band_rows; y++) {
+                memcpy(band + y * row_bytes, row_template, row_bytes);
             }
         }
         /* CPU wrote the buffer: write it back to PSRAM so DSI DMA sees it */
-        ESP_ERROR_CHECK(esp_cache_msync(fb, fb_bytes,
+        ESP_ERROR_CHECK(esp_cache_msync(fb, row_bytes * DISPLAY_V_RES,
                                         ESP_CACHE_MSYNC_FLAG_DIR_C2M |
                                         ESP_CACHE_MSYNC_FLAG_UNALIGNED));
     }
@@ -349,13 +354,13 @@ void app_main(void)
 {
     ESP_LOGI(TAG, "kev-p4: %dx%d DSI panel bring-up", DISPLAY_H_RES, DISPLAY_V_RES);
 
-    /* 1. Power the MIPI DSI PHY */
+    /* 1. PHY power + I2C. attiny_init() cuts panel power at boot, so any
+     *    garbage left in the panel from a previous session is gone before
+     *    it can ever be displayed. */
     dsi_phy_power_on();
-
-    /* 2. Bring up I2C and the panel power MCU */
     attiny_init();
 
-    /* 3. Create the MIPI-DSI bus: 1 lane, 640 Mbps/lane, continuous clock */
+    /* 2. Create the MIPI-DSI bus: 1 lane, 700 Mbps/lane, continuous clock */
     esp_lcd_dsi_bus_handle_t dsi_bus = NULL;
     const esp_lcd_dsi_bus_config_t bus_cfg = {
         .bus_id = 0,
@@ -372,10 +377,6 @@ void app_main(void)
     ESP_LOGI(TAG, "MIPI DSI bus initialized (%d lane @ %d Mbps/lane)",
              DISPLAY_DSI_LANES, (int)bus_cfg.lane_bit_rate_mbps);
 
-    /* 4. Power the panel (its MCU configures the ICN6211 bridge) */
-    panel_prepare();
-
-    /* 5. Stream DPI video to the panel */
     esp_lcd_panel_handle_t panel = NULL;
     const esp_lcd_dpi_panel_config_t dpi_cfg = {
         .virtual_channel = 0,
@@ -399,16 +400,24 @@ void app_main(void)
             .vsync_front_porch = DISPLAY_VFP,
         },
     };
+    /* frame buffers exist after new_panel_dpi, but the video stream only
+     * starts at panel_init() */
     ESP_ERROR_CHECK(esp_lcd_new_panel_dpi(dsi_bus, &dpi_cfg, &panel));
-    ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
-    /* disp_on_off is unsupported for DPI panels; the panel runs as soon as init() streams video */
-    ESP_LOGI(TAG, "DPI panel started");
 
-    /* 6. Show the test pattern, then backlight */
+    /* 3. Fill both frame buffers BEFORE the stream starts: the panel never
+     *    sees a single frame of uninitialized data */
     draw_color_bars(panel);
+
+    /* 4. Start streaming valid content, then power the panel up (its MCU
+     *    configures the ICN6211, which locks onto the already-running stream) */
+    ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
+    ESP_LOGI(TAG, "DPI panel started");
+    panel_power_on();
+
+    /* 5. Backlight */
     backlight_on();
 
-    /* 7. Touch readout loop */
+    /* 6. Touch readout loop */
     touch_init();
     if (tp_handle == NULL) {
         ESP_LOGW(TAG, "Touch not available - display test pattern only");

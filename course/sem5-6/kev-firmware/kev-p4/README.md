@@ -28,22 +28,37 @@ sequence** — it just streams video. Same here.
 ## What the firmware does
 
 1. Powers the MIPI-DSI PHY from LDO3 (2.5 V)
-2. Opens a **1-lane** DSI bus at **700 Mbps/lane** (byte clock 87.5 MHz)
-3. Powers the panel up via the ATtiny88 and waits for `nPWRDWN` low
-4. Streams DPI video at the RPi reference geometry/timing:
+2. Cuts panel power via the ATtiny88 (clears anything the panel was showing
+   from a previous session), opens a **1-lane** DSI bus at **700 Mbps/lane**
+   (byte clock 87.5 MHz)
+3. Allocates the DPI frame buffers and fills them with the test pattern
+   *before* the stream starts — the panel never sees a garbage frame
+4. Starts streaming at the RPi reference geometry/timing:
    `800×480, hsync=2 hbp=59 hfp=45, vsync=2 vbp=7 vfp=22, pixel clock 27.777 MHz`
    (RGB888, 2 frame buffers in PSRAM)
-5. Draws a 5-band coordinate-encoding test pattern (band edges every 96 rows,
-   left half full brightness / right half 50 %)
-6. Turns on the backlight (ATtiny88 `PWM=255`)
-7. Reads the FT5x06 touch (GT911 fallback) with the non-deprecated
+5. Powers the panel up (its MCU configures the ICN6211, which locks onto the
+   already-running, already-valid stream) and turns on the backlight
+   (ATtiny88 `PWM=255`)
+6. Reads the FT5x06 touch (GT911 fallback) with the non-deprecated
    `esp_lcd_touch_get_data()` API and prints coordinates (throttled)
 
-Boot → lit screen with touch takes under 2 seconds.
+Boot → lit screen with touch takes well under a second.
 
 ## Build & flash
 
-ESP-IDF v6.1 via Docker:
+ESP-IDF v6.1 via Docker. The easiest way is docker-compose (services defined
+in `docker-compose.yml`):
+
+```bash
+docker compose run --rm build     # compile
+docker compose run --rm flash     # build + flash over /dev/ttyACM0
+docker compose run --rm monitor   # idf.py monitor (interactive)
+
+# if the flash port is busy, kill the holder on the host first:
+fuser -k /dev/ttyACM0; sleep 2
+```
+
+Equivalent plain docker commands:
 
 ```bash
 # build (no device needed)

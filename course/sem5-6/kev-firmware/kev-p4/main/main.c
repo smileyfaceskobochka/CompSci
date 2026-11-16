@@ -1,7 +1,15 @@
 /*
  * kev-p4: MIPI-DSI display bring-up for the Waveshare ESP32-P4-WIFI6-DEV-KIT
- *         with a generic 800x480 "Raspberry Pi compatible" DSI panel
- *         (video-mode DSI, no panel init commands, GT911 capacitive touch).
+ *         with a generic 4.3" 800x480 "Raspberry Pi compatible" DSI panel
+ *         (22-pin -> 15-pin DSI cable, same family as the official RPi 7" panel).
+ *
+ * The panel contains a Toshiba TC358762XBG DSI-DPI bridge that must be
+ * initialized with DSI generic long writes BEFORE video starts - the sequence
+ * below is a port of the Linux kernel driver
+ * drivers/gpu/drm/panel/panel-raspberrypi-touchscreen.c.
+ * Panel power/backlight is an Atmel ATTINY88 on I2C 0x45 (REG_ID 0x80,
+ * REG_POWERON 0x85, REG_PWM 0x86). Touch: FocalTech FT5x06 @ 0x38
+ * (GT911 kept as fallback for other panels).
  *
  * Test pattern: 8 color bars + touch coordinate readout on the serial console.
  */
@@ -24,30 +32,30 @@
 #include "esp_lcd_touch_ft5x06.h"
 #include "esp_lcd_touch_gt911.h"
 #include "esp_idf_version.h"
+#include "esp_timer.h"
 
 static const char *TAG = "kev-p4";
 
 /* ---------------------------------------------------------------------------
- * Panel configuration
+ * Panel configuration - TC358762 / "Raspberry Pi touchscreen" mode
  *
- * Generic 800x480 RPi-style panels accept a standard DSI video stream and
- * lock to it (no init commands, no reset line). If the image is shifted,
- * cropped or mis-scaled, adjust the porch values to the panel datasheet.
+ * Mode values come from the Linux kernel driver (rpi_touchscreen_modes[]),
+ * which in turn come from the Raspberry Pi closed-source firmware.
  * ------------------------------------------------------------------------- */
 #define DISPLAY_H_RES            800
 #define DISPLAY_V_RES            480
-#define DISPLAY_DPI_CLK_MHZ      30   /* ~60 Hz with the timing below */
+#define DISPLAY_DPI_CLK_MHZ      27.777f /* RPi reference mode (issue #6414); requires lane byte clock >= 83.33 MHz */
 
-#define DISPLAY_HSYNC_PW         8
-#define DISPLAY_HBP              88   /* hsync back porch */
-#define DISPLAY_HFP              40   /* hsync front porch */
+#define DISPLAY_HSYNC_PW         2
+#define DISPLAY_HBP              59   /* Waveshare 4.3" validated timing (kernel hfront-porch) */
+#define DISPLAY_HFP              45   /* (kernel hback-porch) */
 
-#define DISPLAY_VSYNC_PW         8
-#define DISPLAY_VBP              32   /* vsync back porch */
-#define DISPLAY_VFP              13   /* vsync front porch */
+#define DISPLAY_VSYNC_PW         2
+#define DISPLAY_VBP              7    /* kernel vfront-porch */
+#define DISPLAY_VFP              22   /* kernel vback-porch */
 
-#define DISPLAY_DSI_LANES        2
-#define DISPLAY_DSI_LANE_MBPS    500  /* >= pclk*bpp/lanes + overhead */
+#define DISPLAY_DSI_LANES        1    /* the bridge uses 1 data lane + clock */
+#define DISPLAY_DSI_LANE_MBPS    700  /* >= dpi_clk * 24 bpp / lanes = 666.7; byte clk 87.5 MHz */
 #define DISPLAY_NUM_FB           2    /* DPI frame buffers (in PSRAM) */
 
 /* ---------------------------------------------------------------------------
@@ -59,14 +67,39 @@ static const char *TAG = "kev-p4";
 #define TOUCH_I2C_SCL            GPIO_NUM_8
 #define TOUCH_I2C_SPEED_HZ       (100 * 1000)
 
-/* Generic DSI adapter boards put a small MCU here that controls backlight:
- * I2C addr 0x45, register 0x96 = brightness (0..255). Not present on every
- * cheap panel - failure is not fatal (backlight is often hard-wired on). */
-#define BACKLIGHT_I2C_ADDR       0x45
-#define BACKLIGHT_REG_BRIGHT     0x96
+/* ---------------------------------------------------------------------------
+ * Atmel ATTINY88 on the panel: power management + backlight PWM
+ * (I2C register map from panel-raspberrypi-touchscreen.c)
+ * ------------------------------------------------------------------------- */
+#define ATTINY_I2C_ADDR          0x45
+#define ATTINY_REG_ID            0x80
+#define ATTINY_REG_PORTA         0x81 /* BIT(2)=hflip, BIT(3)=vflip */
+#define ATTINY_REG_PORTB         0x82 /* BIT(0): power-on done */
+#define ATTINY_REG_POWERON       0x85
+#define ATTINY_REG_PWM           0x86
+
+/* ---------------------------------------------------------------------------
+ * Toshiba TC358762 DSI-DPI bridge registers (subset used at init)
+ * ------------------------------------------------------------------------- */
+#define TC_DSI_LANEENABLE        0x0210
+#define TC_PPI_LPTXTIMECNT       0x0114
+#define TC_PPI_D0S_CLRSIPOCOUNT  0x0164
+#define TC_PPI_D1S_CLRSIPOCOUNT  0x0168
+#define TC_PPI_D0S_ATMR          0x0144
+#define TC_PPI_D1S_ATMR          0x0148
+#define TC_PPI_STARTPPI          0x0104
+#define TC_DSI_STARTDSI          0x0204
+#define TC_SPICMR                0x0450
+#define TC_LCDCTRL               0x0420
+#define TC_SYSCTRL               0x0464
 
 static esp_lcd_touch_handle_t tp_handle = NULL;
+static i2c_master_dev_handle_t s_attiny = NULL;
+static i2c_master_dev_handle_t s_touch_raw = NULL;
 
+/* Local HAL context for sending raw DSI generic packets (the esp_lcd DBI
+ * panel-IO only emits DCS-formatted packets, which the TC358762 does not
+ * use for its register interface). */
 /* ---------------------------------------------------------------------------
  * DSI PHY power: LDO3 @ 2.5 V feeds VDD_MIPI_DPHY on this board
  * ------------------------------------------------------------------------- */
@@ -85,7 +118,7 @@ static void dsi_phy_power_on(void)
 }
 
 /* ---------------------------------------------------------------------------
- * I2C master for touch + backlight (GPIO7=SDA, GPIO8=SCL)
+ * I2C master for touch + ATTINY88 (GPIO7=SDA, GPIO8=SCL)
  * ------------------------------------------------------------------------- */
 static i2c_master_bus_handle_t i2c_bus_init(void)
 {
@@ -105,41 +138,93 @@ static i2c_master_bus_handle_t i2c_bus_init(void)
     return bus;
 }
 
-static void backlight_init(void)
+static void attiny_write(uint8_t reg, uint8_t val)
+{
+    uint8_t buf[2] = { reg, val };
+    ESP_ERROR_CHECK(i2c_master_transmit(s_attiny, buf, sizeof(buf), 100));
+}
+
+static uint8_t attiny_read(uint8_t reg)
+{
+    uint8_t val = 0;
+    ESP_ERROR_CHECK(i2c_master_transmit_receive(s_attiny, &reg, 1, &val, 1, 100));
+    return val;
+}
+
+static void attiny_init(void)
 {
     i2c_master_bus_handle_t bus = i2c_bus_init();
     i2c_device_config_t dev_cfg = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-        .device_address = BACKLIGHT_I2C_ADDR,
+        .device_address = ATTINY_I2C_ADDR,
         .scl_speed_hz = TOUCH_I2C_SPEED_HZ,
     };
-    i2c_master_dev_handle_t dev = NULL;
-    if (i2c_master_bus_add_device(bus, &dev_cfg, &dev) != ESP_OK) {
-        ESP_LOGW(TAG, "Failed to register backlight device");
-        return;
-    }
-    const uint8_t buf[2] = { BACKLIGHT_REG_BRIGHT, 0xFF }; /* full brightness */
-    esp_err_t err = i2c_master_transmit(dev, buf, sizeof(buf), 100);
-    i2c_master_bus_rm_device(dev);
+    ESP_ERROR_CHECK(i2c_master_bus_add_device(bus, &dev_cfg, &s_attiny));
 
-    if (err == ESP_OK) {
-        ESP_LOGI(TAG, "Backlight set to 100%% (0x45 reg 0x96)");
+    uint8_t id = attiny_read(ATTINY_REG_ID);
+    if (id == 0xDE || id == 0xC3) {
+        ESP_LOGI(TAG, "Panel ATTINY88 MCU found, fw rev 0x%02X", id);
     } else {
-        ESP_LOGW(TAG, "No backlight controller at 0x45 (%s) - "
-                      "panel backlight is probably hard-wired on",
-                 esp_err_to_name(err));
+        ESP_LOGW(TAG, "ATTINY88 ID read returned 0x%02X (expected 0xDE/0xC3)", id);
     }
+    /* turn off at boot so the power-on sequence below is clean */
+    attiny_write(ATTINY_REG_POWERON, 0);
 }
 
 /* ---------------------------------------------------------------------------
- * GT911 capacitive touch (probe both standard addresses)
+ * ICN6211 register access over DSI generic interface (2-byte packets):
+ *   write: short write 2 params [reg, val]
+ *   read:  read request 2 params [reg, count] -> generic long read response
+ * The bridge is an ICN6211 (see raspberrypi/linux#6414), configured by the
+ * ATtiny88 at power-up; we read its programmed PLL/timing config here.
+ * ------------------------------------------------------------------------- */
+
+/* ---------------------------------------------------------------------------
+ * Panel findings (diagnostics removed after investigation):
+ *  - The bridge is an ICN6211, not a TC358762 (raspberrypi/linux#6414):
+ *    the panel MCU configures it at power-up and the Pi overlay sends no
+ *    DSI init sequence. TC-format register writes here were no-ops.
+ *  - No config path from the host: I2C bus scan found only 0x18 (onboard
+ *    ES8311 codec), 0x38 (FT5x06 touch) and 0x45 (ATtiny88 panel MCU);
+ *    DSI generic read requests (DT 0x24) hang forever - the bridge never
+ *    answers a bus turn-around, and the HAL read path has no timeout.
+ *  - Known cosmetic artifact: stable, content-independent saturation
+ *    split in the top rows (fb row ~96 with VBP=7, ~row 80 with VBP=71).
+ *    Survives full panel power-down, animation, and matching the RPi
+ *    reference timing (800/59/2/45, 480/7/2/22 @ 27.777 MHz, 700 Mbps).
+ *    Comes from the ICN6211's own regenerated timing/FIFO, not our stream.
+ * ------------------------------------------------------------------------- */
+/* Power the panel up. The ATtiny88 firmware configures the ICN6211 bridge
+ * at power-on; the host only needs to stream video in the right format. */
+static void panel_prepare(void)
+{
+    attiny_write(ATTINY_REG_POWERON, 1);
+    /* wait for nPWRDWN to go low (PORTB BIT(0)) */
+    for (int i = 0; i < 100; i++) {
+        if (attiny_read(ATTINY_REG_PORTB) & 1) {
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+    vTaskDelay(pdMS_TO_TICKS(100));
+    ESP_LOGI(TAG, "panel prepared (ICN6211 configured by its MCU)");
+}
+
+static void backlight_on(void)
+{
+    attiny_write(ATTINY_REG_PWM, 255);   /* full brightness */
+    attiny_write(ATTINY_REG_PORTA, 0x04); /* same orientation as RPi firmware */
+    ESP_LOGI(TAG, "Backlight on (ATTINY88 PWM=255)");
+}
+
+/* ---------------------------------------------------------------------------
+ * FocalTech FT5x06 capacitive touch (generic RPi-style panels, addr 0x38),
+ * with GT911 as fallback for other panels.
  * ------------------------------------------------------------------------- */
 static void touch_init(void)
 {
     i2c_master_bus_handle_t bus = i2c_bus_init();
 
-    /* Generic RPi-compatible panels carry a FocalTech FT5x06 at 0x38;
-     * Waveshare panels carry a GT911 at 0x5D/0x14. Probe in that order. */
     enum { TP_NONE, TP_FT5X06, TP_GT911 } kind = TP_NONE;
     uint8_t addr = 0;
     if (i2c_master_probe(bus, 0x38, 100) == ESP_OK) {
@@ -178,6 +263,23 @@ static void touch_init(void)
     esp_lcd_panel_io_handle_t tp_io = NULL;
     ESP_ERROR_CHECK(esp_lcd_new_panel_io_i2c(bus, &io_cfg, &tp_io));
 
+    /* raw device handle for register-level diagnostics */
+    if (kind == TP_FT5X06) {
+        i2c_device_config_t raw_cfg = {
+            .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+            .device_address = addr,
+            .scl_speed_hz = TOUCH_I2C_SPEED_HZ,
+        };
+        ESP_ERROR_CHECK(i2c_master_bus_add_device(bus, &raw_cfg, &s_touch_raw));
+        uint8_t mode = 0, firm = 0, ven = 0, status = 0;
+        i2c_master_transmit_receive(s_touch_raw, (uint8_t[]){0x00}, 1, &mode, 1, 100);
+        i2c_master_transmit_receive(s_touch_raw, (uint8_t[]){0xA6}, 1, &firm, 1, 100);
+        i2c_master_transmit_receive(s_touch_raw, (uint8_t[]){0xA8}, 1, &ven, 1, 100);
+        i2c_master_transmit_receive(s_touch_raw, (uint8_t[]){0x02}, 1, &status, 1, 100);
+        ESP_LOGI(TAG, "FT5x06 raw: mode=0x%02X firm=0x%02X vendor=0x%02X status=0x%02X",
+                 mode, firm, ven, status);
+    }
+
     const esp_lcd_touch_config_t tp_cfg = {
         .x_max = DISPLAY_H_RES,
         .y_max = DISPLAY_V_RES,
@@ -188,9 +290,10 @@ static void touch_init(void)
             .interrupt = 0,
         },
         .flags = {
+            /* panel reports inverted axes: touching top-left gives (799,477) */
             .swap_xy = false,
-            .mirror_x = false,
-            .mirror_y = false,
+            .mirror_x = true,
+            .mirror_y = true,
         },
     };
     if (kind == TP_FT5X06) {
@@ -201,7 +304,11 @@ static void touch_init(void)
 }
 
 /* ---------------------------------------------------------------------------
- * Fill the DPI frame buffers with color bars
+ * Fill the DPI frame buffers with a coordinate-encoding diagnostic pattern
+ * (RGB888: memory byte order B,G,R):
+ *  - 5 horizontal bands of 96 rows: red / green / blue / yellow / magenta
+ *    -> shows exactly how fb rows map onto the glass (shift/wrap/scale)
+ *  - left half full brightness, right half 50% -> horizontal mapping check
  * ------------------------------------------------------------------------- */
 static void draw_color_bars(esp_lcd_panel_handle_t panel)
 {
@@ -209,17 +316,25 @@ static void draw_color_bars(esp_lcd_panel_handle_t panel)
     ESP_ERROR_CHECK(esp_lcd_dpi_panel_get_frame_buffer(
         panel, DISPLAY_NUM_FB, &fbs[0], &fbs[1]));
 
-    /* RGB565: red, green, blue, yellow, magenta, cyan, white, black */
-    const uint16_t bars[8] = { 0xF800, 0x07E0, 0x001F, 0xFFE0,
-                               0xF81F, 0x07FF, 0xFFFF, 0x0000 };
-    const size_t fb_bytes = DISPLAY_H_RES * DISPLAY_V_RES * sizeof(uint16_t);
-    const size_t bar_w = DISPLAY_H_RES / 8;
+    const size_t fb_bytes = DISPLAY_H_RES * DISPLAY_V_RES * 3;
+    /* B,G,R memory order: red, green, blue, yellow, magenta (original order) */
+    static const uint8_t bands[5][3] = {
+        {0x00, 0x00, 0xFF}, {0x00, 0xFF, 0x00}, {0xFF, 0x00, 0x00},
+        {0x00, 0xFF, 0xFF}, {0xFF, 0x00, 0xFF},
+    };
+    /* Full-brightness left half, 50% right half: horizontal mapping check. */
 
     for (int i = 0; i < DISPLAY_NUM_FB; i++) {
-        uint16_t *fb = (uint16_t *)fbs[i];
+        uint8_t *fb = (uint8_t *)fbs[i];
         for (int y = 0; y < DISPLAY_V_RES; y++) {
+            const uint8_t *c = bands[y / 96];
+            uint8_t *row = fb + (size_t)y * DISPLAY_H_RES * 3;
             for (int x = 0; x < DISPLAY_H_RES; x++) {
-                fb[y * DISPLAY_H_RES + x] = bars[x / bar_w];
+                /* left half full brightness, right half 50 % */
+                uint8_t k = (x < DISPLAY_H_RES / 2) ? 0xFF : 0x80;
+                row[x * 3 + 0] = (c[0] * k) >> 8;
+                row[x * 3 + 1] = (c[1] * k) >> 8;
+                row[x * 3 + 2] = (c[2] * k) >> 8;
             }
         }
         /* CPU wrote the buffer: write it back to PSRAM so DSI DMA sees it */
@@ -227,7 +342,7 @@ static void draw_color_bars(esp_lcd_panel_handle_t panel)
                                         ESP_CACHE_MSYNC_FLAG_DIR_C2M |
                                         ESP_CACHE_MSYNC_FLAG_UNALIGNED));
     }
-    ESP_LOGI(TAG, "Color bars drawn");
+    ESP_LOGI(TAG, "5-band test pattern drawn");
 }
 
 void app_main(void)
@@ -237,7 +352,10 @@ void app_main(void)
     /* 1. Power the MIPI DSI PHY */
     dsi_phy_power_on();
 
-    /* 2. Create the MIPI-DSI bus: 2 lanes, 500 Mbps/lane */
+    /* 2. Bring up I2C and the panel power MCU */
+    attiny_init();
+
+    /* 3. Create the MIPI-DSI bus: 1 lane, 640 Mbps/lane, continuous clock */
     esp_lcd_dsi_bus_handle_t dsi_bus = NULL;
     const esp_lcd_dsi_bus_config_t bus_cfg = {
         .bus_id = 0,
@@ -246,21 +364,28 @@ void app_main(void)
          * MIPI_DSI_PHY_CLK_SRC_DEFAULT is a legacy macro (= PLL_F20M) that aborts here. */
         .phy_clk_src = MIPI_DSI_PHY_PLLREF_CLK_SRC_XTAL,
         .lane_bit_rate_mbps = DISPLAY_DSI_LANE_MBPS,
+        .flags = {
+            .clock_lane_force_hs = 1, /* continuous clock, like the RPi host */
+        },
     };
     ESP_ERROR_CHECK(esp_lcd_new_dsi_bus(&bus_cfg, &dsi_bus));
-    ESP_LOGI(TAG, "MIPI DSI bus initialized (%d lanes @ %d Mbps/lane)",
-             DISPLAY_DSI_LANES, DISPLAY_DSI_LANE_MBPS);
+    ESP_LOGI(TAG, "MIPI DSI bus initialized (%d lane @ %d Mbps/lane)",
+             DISPLAY_DSI_LANES, (int)bus_cfg.lane_bit_rate_mbps);
 
-    /* 3. Generic panel: stream DPI video directly, no panel IO / init cmds */
+    /* 4. Power the panel (its MCU configures the ICN6211 bridge) */
+    panel_prepare();
+
+    /* 5. Stream DPI video to the panel */
     esp_lcd_panel_handle_t panel = NULL;
     const esp_lcd_dpi_panel_config_t dpi_cfg = {
+        .virtual_channel = 0,
         .dpi_clk_src = MIPI_DSI_DPI_CLK_SRC_DEFAULT,
         .dpi_clock_freq_mhz = DISPLAY_DPI_CLK_MHZ,
-        .virtual_channel = 0,
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
-        .in_color_format = LCD_COLOR_FMT_RGB565,
+        .in_color_format = LCD_COLOR_FMT_RGB888,
+        .out_color_format = LCD_COLOR_FMT_RGB888,
 #else
-        .pixel_format = LCD_COLOR_PIXEL_FORMAT_RGB565,
+        .pixel_format = LCD_COLOR_PIXEL_FORMAT_RGB888,
 #endif
         .num_fbs = DISPLAY_NUM_FB,
         .video_timing = {
@@ -273,23 +398,18 @@ void app_main(void)
             .vsync_back_porch = DISPLAY_VBP,
             .vsync_front_porch = DISPLAY_VFP,
         },
-#if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(6, 0, 0)
-        .flags.use_dma2d = true, /* DMA2D is always enabled in IDF 6.x */
-#endif
     };
     ESP_ERROR_CHECK(esp_lcd_new_panel_dpi(dsi_bus, &dpi_cfg, &panel));
     ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
     /* disp_on_off is unsupported for DPI panels; the panel runs as soon as init() streams video */
     ESP_LOGI(TAG, "DPI panel started");
 
-    /* 4. Backlight + touch (both on the shared I2C bus) */
-    backlight_init();
-    touch_init();
-
-    /* 5. Show the test pattern */
+    /* 6. Show the test pattern, then backlight */
     draw_color_bars(panel);
+    backlight_on();
 
-    /* 6. Touch readout loop */
+    /* 7. Touch readout loop */
+    touch_init();
     if (tp_handle == NULL) {
         ESP_LOGW(TAG, "Touch not available - display test pattern only");
         while (1) {
@@ -298,17 +418,29 @@ void app_main(void)
     }
 
     ESP_LOGI(TAG, "Touch the screen - coordinates are printed here");
+    bool was_touched = false;
     while (1) {
-        esp_lcd_touch_read_data(tp_handle);
-
-        uint16_t x[CONFIG_ESP_LCD_TOUCH_MAX_POINTS] = {0};
-        uint16_t y[CONFIG_ESP_LCD_TOUCH_MAX_POINTS] = {0};
-        uint8_t points = 0;
-        if (esp_lcd_touch_get_coordinates(tp_handle, x, y, NULL, &points,
-                                          CONFIG_ESP_LCD_TOUCH_MAX_POINTS) && points > 0) {
-            ESP_LOGI(TAG, "Touch: %u point(s), first = (%" PRIu16 ", %" PRIu16 ")",
-                     (unsigned)points, x[0], y[0]);
+        esp_err_t err = esp_lcd_touch_read_data(tp_handle);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "touch read failed: %s", esp_err_to_name(err));
         }
+
+        uint8_t points = 0;
+        esp_lcd_touch_point_data_t data[CONFIG_ESP_LCD_TOUCH_MAX_POINTS] = {0};
+        esp_lcd_touch_get_data(tp_handle, data, &points,
+                               CONFIG_ESP_LCD_TOUCH_MAX_POINTS);
+        bool touched = points > 0;
+        if (touched) {
+            /* throttle repeat logs while a finger stays down */
+            static int64_t last_log = 0;
+            int64_t now = esp_timer_get_time();
+            if (!was_touched || now - last_log > 500000) {
+                ESP_LOGI(TAG, "Touch: %u point(s), first = (%" PRIu16 ", %" PRIu16 ")",
+                         (unsigned)points, data[0].x, data[0].y);
+                last_log = now;
+            }
+        }
+        was_touched = touched;
         vTaskDelay(pdMS_TO_TICKS(50));
     }
 }

@@ -1,72 +1,132 @@
 # kev-p4 — ESP32-P4 + DSI display (800×480)
 
 Bring-up firmware for the **Waveshare ESP32-P4-WIFI6-DEV-KIT** (ESP32-P4 + ESP32-C6)
-driving a generic **800×480 Raspberry Pi-compatible MIPI-DSI panel** with
-capacitive touch (GT911) over the DSI FFC.
+driving a **Waveshare 4.3inch DSI LCD** (generic Raspberry Pi-compatible 800×480
+panel, connected through the 22-pin → 15-pin RPi5 FPC adapter) with capacitive
+touch. Everything is done with plain ESP-IDF v6.1 — no Waveshare demo code.
 
-## What it does
+## Hardware / signal chain
 
-- Powers the MIPI-DSI PHY from LDO3 (2.5 V)
-- Opens a 2-lane DSI bus at 500 Mbps/lane
-- Streams DPI video: 800×480 @ ~60 Hz (30 MHz pixel clock), RGB565, 2 frame
-  buffers in PSRAM
-- Draws 8 color bars
-- Tries to set backlight via the adapter board's I2C MCU (0x45, reg 0x96) —
-  ignored if the panel has none
-- Reads the GT911 touch (0x5D or 0x14 on I2C: SDA=GPIO7, SCL=GPIO8) and prints
-  touch coordinates on the serial console
+```
+ESP32-P4 MIPI-DSI (1 lane, 700 Mbps, RGB888)
+  → panel FPC
+    → ICN6211 DSI→DPI bridge   (configured by the panel's own MCU at power-on)
+      → 800×480 LCD glass
+I2C bus (GPIO7=SDA, GPIO8=SCL):
+  0x38  FT5x06 capacitive touch
+  0x45  ATtiny88 panel MCU  — panel power (0x85), backlight PWM (0x86)
+  0x18  ES8311 audio codec  (on the dev board, unrelated to the panel)
+LDO3 @ 2.5 V powers the DSI PHY; the panel power rail is switched by the ATtiny88.
+```
+
+**Panel identity matters**: this panel does **not** contain a TC358762 as the
+Pi driver assumed. Per raspberrypi/linux#6414 (6by9), it uses an **ICN6211**
+bridge that is fully configured by the panel's ATtiny88 MCU at power-up.
+The Pi overlay (`vc4-kms-dsi-waveshare-800x480`, PR #6417) sends **no DSI init
+sequence** — it just streams video. Same here.
+
+## What the firmware does
+
+1. Powers the MIPI-DSI PHY from LDO3 (2.5 V)
+2. Opens a **1-lane** DSI bus at **700 Mbps/lane** (byte clock 87.5 MHz)
+3. Powers the panel up via the ATtiny88 and waits for `nPWRDWN` low
+4. Streams DPI video at the RPi reference geometry/timing:
+   `800×480, hsync=2 hbp=59 hfp=45, vsync=2 vbp=7 vfp=22, pixel clock 27.777 MHz`
+   (RGB888, 2 frame buffers in PSRAM)
+5. Draws a 5-band coordinate-encoding test pattern (band edges every 96 rows,
+   left half full brightness / right half 50 %)
+6. Turns on the backlight (ATtiny88 `PWM=255`)
+7. Reads the FT5x06 touch (GT911 fallback) with the non-deprecated
+   `esp_lcd_touch_get_data()` API and prints coordinates (throttled)
+
+Boot → lit screen with touch takes under 2 seconds.
 
 ## Build & flash
 
-The devcontainer uses `espressif/idf:v6.1`.
+ESP-IDF v6.1 via Docker:
 
 ```bash
-idf.py set-target esp32p4
-idf.py build
-idf.py -p PORT flash monitor
+# build (no device needed)
+docker run --rm -v "$PWD":/project -w /project espressif/idf:v6.1 idf.py build
+
+# flash (kill whatever holds the port first — it is flaky)
+fuser -k /dev/ttyACM0; sleep 2
+docker run --rm --device /dev/ttyACM0 -v "$PWD":/project -w /project \
+  espressif/idf:v6.1 idf.py -p /dev/ttyACM0 flash
 ```
 
-### Chip revision
+Chip revision **v3.2**: the DSI PHY PLL reference **must** be
+`MIPI_DSI_PHY_PLLREF_CLK_SRC_XTAL` (the legacy `DEFAULT` macro aborts on this
+silicon). Already set in `main/main.c`.
 
-ESP32-P4 v3.x silicon and engineering samples (v0.x/v1.x) need different build
-configs. If flashing fails with a chip revision mismatch, rebuild with:
-
-```bash
-# v3.x silicon (most current boards, e.g. Rev1.2 = v3.1)
-idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;config/esp32p4_rev3_x.defaults" set-target esp32p4 build
-
-# v0.x / v1.x engineering samples
-idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;config/esp32p4_rev1_3.defaults" set-target esp32p4 build
-```
-
-Check the current revision by looking at the boot log line `chip revision` or
-via `esptool.py chip_id`.
-
-## Tuning the panel
-
-Generic 800×480 RPi panels lock to the incoming video stream and need no init
-commands. The timing lives in `main/main.c` (`DISPLAY_*` macros). If the image
-is shifted, cropped, or scaled oddly, adjust the porches/pulse widths from your
-panel's datasheet. Resolution can also be changed there (e.g. 1024×600 panels).
-
-Other knobs:
+## Knobs (`main/main.c`)
 
 | Define | Default | Meaning |
 | --- | --- | --- |
-| `DISPLAY_DPI_CLK_MHZ` | 30 | pixel clock (~60 Hz with default porches) |
-| `DISPLAY_DSI_LANE_MBPS` | 500 | must exceed pclk·bpp/lanes + overhead |
+| `DISPLAY_DPI_CLK_MHZ` | 27.777 | pixel clock (RPi reference for this panel) |
+| `DISPLAY_DSI_LANE_MBPS` | 700 | byte clock = rate/8; must be ≥ dpi_clk·24bpp/lanes |
+| `DISPLAY_HFP/HSYNC/HBP` | 59/2/45 | validated Waveshare timing (kernel porch order) |
+| `DISPLAY_VFP/VSYNC/VBP` | 22/2/7 | validated Waveshare timing |
 | `DISPLAY_NUM_FB` | 2 | DPI frame buffers (allocated in PSRAM) |
 
 Touch orientation (`swap_xy`, `mirror_x`, `mirror_y`) is configured in
 `touch_init()` in `main/main.c`.
 
+## Known issue: saturation split in the top rows
+
+**Symptom**: a stable, content-independent saturation change in the top
+~96 pixel rows (it sits at fb row ≈96; adding 64 blanking lines before active
+video moved it to ≈80, i.e. *not* with the frame).
+
+**What it is not** (all ruled out experimentally):
+
+- Not LCD image sticking — survives a full 2-minute panel power-down
+- Not an underrun (no ISR logs), not touch polling, not DMA/LLI sizing
+- Not our timing — reproduces with the *exact* RPi reference mode
+  (27.777 MHz / validated porches) at multiple lane rates
+
+**What it is**: the ICN6211's own regenerated output timing/FIFO. The chip is
+programmed by the panel MCU with its own PLL and DPI timing; the boundary the
+split sits at follows the bridge's internal configuration, only loosely
+coupled to our input porch changes.
+
+**Why we can't reprogram it from this firmware (yet)**:
+
+- DSI register access is write-only: the bridge never answers a
+  Bus Turn-Around (generic read request DT 0x24 hangs forever — the HAL read
+  path busy-waits without a timeout, beware)
+- I2C scan on the panel bus finds only 0x38 (touch) and 0x45 (ATtiny88) —
+  the ICN6211 is not exposed to the host (0x18 is the board's ES8311 codec)
+- The ATtiny88 has unused-looking indirect-write registers (0x8C–0x91:
+  `WR_ADDRL/H`, `READH/L`, `WRITEH/L`) that may proxy I2C to the ICN, but
+  their read semantics on this firmware (rev 0xC3) are unreliable
+
+**Concrete fix paths, in order of promise**:
+
+1. **Trace the ATtiny88's power-up I2C traffic** to the ICN6211 (logic
+   analyzer on the panel's internal SDA/SCL, or replay its sequence over the
+   indirect-write regs 0x8C–0x91). Then match the ICN's programmed
+   PLL/timing using the register map of Linux's `chipone-icn6211.c`
+   (BIST regs 0x2a–0x30 and DSI error vector 0x80/0x81 are good smoke tests
+   once a write path works).
+2. **Sweep the byte-clock-to-pixel-clock ratio.** The ICN's FIFO behavior
+   depends on it; we tested 3.0 (640/26.667) and ~3.15 (700/27.777). The
+   bridge's known-good configuration from a real Pi (lane rate + DPI clock
+   that Waveshare validated) would pinpoint the ratio that avoids the band.
+3. **Ask Waveshare** for the ATtiny88 firmware source / ICN register init
+   for the 4.3inch DSI LCD — it is their product, and issue #6414 shows they
+   actively fixed related artifacts for the Pi.
+
 ## Troubleshooting
 
-- **Screen stays black, log OK** → backlight: check the panel's backlight
-  controller (the `0x45` I2C warning in the log) or its enable jumper.
-- **Garbage / misaligned image** → adjust porch timing.
-- **`no memory for frame buffer`** → PSRAM must be enabled (it is by default
-  in `sdkconfig.defaults`; don't remove it — the DPI driver allocates its
-  frame buffers from PSRAM).
-- **Touch not found** → run `idf.py monitor` and check the probe results;
-  some panels wire touch I2C through a different address (try 0x14/0x5D).
+- **Boot hangs after an "ICN register read" attempt** → never enable DSI reads
+  on this panel; the bridge does not answer and the HAL busy-waits forever.
+- **Screen stays black, log OK** → backlight: check ATtiny88 PWM write
+  (reg 0x86) and `PORTA` orientation bits.
+- **Garbage / misaligned image** → adjust porches; the RPi reference timing
+  above is the validated starting point.
+- **`no memory for frame buffer`** → PSRAM must be enabled in
+  `sdkconfig.defaults` (the DPI driver allocates its frame buffers there).
+- **Touch not found** → check probe results in the log; GT911 (0x5D/0x14)
+  is the fallback for other panels.
+- **`/dev/ttyACM0` refuses flash** → `fuser -k /dev/ttyACM0; sleep 2` first.

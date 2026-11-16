@@ -443,12 +443,6 @@ static void render_task(void *arg)
         /* the moving box itself */
         ppa_fill_rect(d, nb.x, nb.y, BOX_W, BOX_H, white);
         xSemaphoreTake(s_ppa_done, portMAX_DELAY);
-        int nfills = 2;
-
-        /* wait until every fill has landed */
-        for (int i = 0; i < nfills; i++) {
-            xSemaphoreTake(s_ppa_done, portMAX_DELAY);
-        }
         /* PPA wrote behind L1: invalidate the dirty rows so the write-back
          * flush inside draw_bitmap can never push stale lines over them.
          * M2C requires cache-line-aligned address and size. */

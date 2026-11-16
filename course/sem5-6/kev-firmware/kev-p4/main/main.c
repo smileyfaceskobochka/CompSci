@@ -16,6 +16,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <assert.h>
 #include <inttypes.h>
 
 #include "freertos/FreeRTOS.h"
@@ -323,10 +324,12 @@ static void touch_init(void)
  * ------------------------------------------------------------------------- */
 static esp_lcd_panel_handle_t s_panel;
 static void *s_fbs[DISPLAY_NUM_FB];
+static void *s_grad_ref;      /* pristine gradient reference, never drawn on */
 static volatile int s_scan_fb;   /* fb currently displayed by the DPI engine */
 static int s_draw_fb = 1;        /* fb the render task draws into */
 static TaskHandle_t s_render_task;
 static ppa_client_handle_t s_ppa_fill;
+static ppa_client_handle_t s_ppa_srm;
 static SemaphoreHandle_t s_ppa_done; /* counting semaphore: one give per fill */
 
 #ifndef MIN
@@ -335,12 +338,6 @@ static SemaphoreHandle_t s_ppa_done; /* counting semaphore: one give per fill */
 #ifndef MAX
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #endif
-
-/* B,G,R memory order: red, green, blue, yellow, magenta (5 bands of 96 rows) */
-static const uint8_t s_band_bgr[5][3] = {
-    {0x00, 0x00, 0xFF}, {0x00, 0xFF, 0x00}, {0xFF, 0x00, 0x00},
-    {0x00, 0xFF, 0xFF}, {0xFF, 0x00, 0xFF},
-};
 
 static bool IRAM_ATTR on_frame_buf_complete(esp_lcd_panel_handle_t panel,
                                             esp_lcd_dpi_panel_event_data_t *edata,
@@ -395,7 +392,6 @@ static void render_task(void *arg)
     typedef struct { int x, y; } pos_t;
     pos_t box[DISPLAY_NUM_FB] = {{80, 240}, {80, 240}};
     int dx = STEP_X, dy = STEP_Y;
-    const int band_rows = DISPLAY_V_RES / 5;
     const size_t row_bytes = (size_t)DISPLAY_H_RES * 3;
     static const uint8_t white[3] = {0xFF, 0xFF, 0xFF};
 
@@ -413,19 +409,36 @@ static void render_task(void *arg)
         int ux1 = MAX(old.x, nb.x) + BOX_W;
         int uy1 = MAX(old.y, nb.y) + BOX_H;
 
-        /* restore the pattern under the union rect: one fill per band */
-        int nfills = 0;
-        int b_first = uy0 / band_rows;
-        int b_last  = (uy1 - 1) / band_rows;
-        for (int b = b_first; b <= b_last; b++) {
-            int y0 = MAX(uy0, b * band_rows);
-            int y1 = MIN(uy1, (b + 1) * band_rows);
-            ppa_fill_rect(d, 0, y0, DISPLAY_H_RES, y1 - y0, s_band_bgr[b]);
-            nfills++;
-        }
+        /* restore the gradient under the union rect: one async PPA copy
+         * from the pristine reference (also erases the old box ghost) */
+        ppa_srm_oper_config_t srm = {
+            .in = {
+                .buffer = s_grad_ref,
+                .pic_w = DISPLAY_H_RES,
+                .pic_h = DISPLAY_V_RES,
+                .block_w = ux1 - ux0,
+                .block_h = uy1 - uy0,
+                .block_offset_x = ux0,
+                .block_offset_y = uy0,
+                .srm_cm = PPA_SRM_COLOR_MODE_RGB888,
+            },
+            .out = {
+                .buffer = s_fbs[d],
+                .buffer_size = (size_t)DISPLAY_H_RES * DISPLAY_V_RES * 3,
+                .pic_w = DISPLAY_H_RES,
+                .pic_h = DISPLAY_V_RES,
+                .block_offset_x = ux0,
+                .block_offset_y = uy0,
+                .srm_cm = PPA_SRM_COLOR_MODE_RGB888,
+            },
+            .scale_x = 1.0f,
+            .scale_y = 1.0f,
+            .mode = PPA_TRANS_MODE_NON_BLOCKING,
+        };
+        ESP_ERROR_CHECK(ppa_do_scale_rotate_mirror(s_ppa_srm, &srm));
         /* the moving box itself */
         ppa_fill_rect(d, nb.x, nb.y, BOX_W, BOX_H, white);
-        nfills++;
+        int nfills = 2;
 
         /* wait until every fill has landed */
         for (int i = 0; i < nfills; i++) {
@@ -454,44 +467,54 @@ static void render_task(void *arg)
 }
 
 /* ---------------------------------------------------------------------------
- * Fill the DPI frame buffers with a coordinate-encoding diagnostic pattern
- * (RGB888: memory byte order B,G,R):
- * 5 horizontal bands of 96 rows (red / green / blue / yellow / magenta)
- * -> shows exactly how fb rows map onto the glass (shift/wrap/scale).
- * The render task restores exactly this pattern (PPA fills with
- * s_band_bgr), so the static fill and the animation must match.
- * Fast version: one row template per band, memcpy to the other 95 rows
- * (~1 ms per buffer instead of ~300 ms byte-by-byte).
+ * Gradient: smooth RGB888 sweep over the whole screen, computed once into a
+ * pristine PSRAM reference buffer, then copied into both DPI frame buffers.
+ *   R = f(x), G = f(y), B = f(x+y)  -> every color from (0,0) to (800,480)
+ * The render task restores dirty rects by copying from this reference with
+ * an async PPA SRM op, so the reference must never be modified.
  * ------------------------------------------------------------------------- */
-static void draw_color_bars(esp_lcd_panel_handle_t panel)
+static void draw_gradient(esp_lcd_panel_handle_t panel)
 {
     ESP_ERROR_CHECK(esp_lcd_dpi_panel_get_frame_buffer(
         panel, DISPLAY_NUM_FB, &s_fbs[0], &s_fbs[1]));
 
-    const size_t row_bytes = (size_t)DISPLAY_H_RES * 3;
-    const size_t band_rows = DISPLAY_V_RES / 5;
-    static uint8_t row_template[800 * 3]; /* 1 line, 800 px RGB888 */
+    const size_t fb_bytes = (size_t)DISPLAY_H_RES * DISPLAY_V_RES * 3;
+    if (s_grad_ref == NULL) {
+        s_grad_ref = heap_caps_aligned_alloc(64, fb_bytes, MALLOC_CAP_SPIRAM);
+        assert(s_grad_ref != NULL);
+    }
+    uint8_t *ref = (uint8_t *)s_grad_ref;
+
+    /* LUTs keep the inner loop division-free */
+    static uint8_t r_lut[DISPLAY_H_RES], b_lut_x[DISPLAY_H_RES], b_lut_y[DISPLAY_V_RES];
+    for (int x = 0; x < DISPLAY_H_RES; x++) {
+        r_lut[x] = (uint8_t)((uint32_t)x * 255 / (DISPLAY_H_RES - 1));
+        b_lut_x[x] = r_lut[x] / 2;
+    }
+    for (int y = 0; y < DISPLAY_V_RES; y++) {
+        b_lut_y[y] = (uint8_t)(((uint32_t)y * 255 / (DISPLAY_V_RES - 1)) / 2);
+    }
+
+    for (int y = 0; y < DISPLAY_V_RES; y++) {
+        uint8_t *row = ref + (size_t)y * DISPLAY_H_RES * 3;
+        uint8_t g = b_lut_y[y] * 2; /* == y*255/479 */
+        uint8_t b_y = b_lut_y[y];
+        for (int x = 0; x < DISPLAY_H_RES; x++) {
+            /* memory byte order: B, G, R */
+            row[x * 3 + 0] = b_lut_x[x] + b_y;
+            row[x * 3 + 1] = g;
+            row[x * 3 + 2] = r_lut[x];
+        }
+    }
 
     for (int i = 0; i < DISPLAY_NUM_FB; i++) {
-        uint8_t *fb = (uint8_t *)s_fbs[i];
-        for (int b = 0; b < 5; b++) {
-            const uint8_t *c = s_band_bgr[b];
-            for (int x = 0; x < DISPLAY_H_RES; x++) {
-                row_template[x * 3 + 0] = c[0];
-                row_template[x * 3 + 1] = c[1];
-                row_template[x * 3 + 2] = c[2];
-            }
-            uint8_t *band = fb + (size_t)b * band_rows * row_bytes;
-            for (size_t y = 0; y < band_rows; y++) {
-                memcpy(band + y * row_bytes, row_template, row_bytes);
-            }
-        }
+        memcpy(s_fbs[i], ref, fb_bytes);
         /* CPU wrote the buffer: write it back to PSRAM so DSI DMA sees it */
-        ESP_ERROR_CHECK(esp_cache_msync(fb, row_bytes * DISPLAY_V_RES,
+        ESP_ERROR_CHECK(esp_cache_msync(s_fbs[i], fb_bytes,
                                         ESP_CACHE_MSYNC_FLAG_DIR_C2M |
                                         ESP_CACHE_MSYNC_FLAG_UNALIGNED));
     }
-    ESP_LOGI(TAG, "5-band test pattern drawn");
+    ESP_LOGI(TAG, "smooth gradient drawn");
 }
 
 void app_main(void)
@@ -551,7 +574,7 @@ void app_main(void)
 
     /* 3. Fill both frame buffers BEFORE the stream starts: the panel never
      *    sees a single frame of uninitialized data */
-    draw_color_bars(panel);
+    draw_gradient(panel);
 
     /* 4. Start streaming valid content, then power the panel up (its MCU
      *    configures the ICN6211, which locks onto the already-running stream) */
@@ -569,6 +592,12 @@ void app_main(void)
     ESP_ERROR_CHECK(ppa_register_client(&ppa_cfg, &s_ppa_fill));
     ppa_event_callbacks_t ppa_cbs = { .on_trans_done = ppa_fill_done };
     ESP_ERROR_CHECK(ppa_client_register_event_callbacks(s_ppa_fill, &ppa_cbs));
+    ppa_client_config_t srm_cfg = {
+        .oper_type = PPA_OPERATION_SRM,
+        .max_pending_trans_num = 16,
+    };
+    ESP_ERROR_CHECK(ppa_register_client(&srm_cfg, &s_ppa_srm));
+    ESP_ERROR_CHECK(ppa_client_register_event_callbacks(s_ppa_srm, &ppa_cbs));
     xTaskCreatePinnedToCore(render_task, "render", 4096, NULL, 5, &s_render_task, 0);
     esp_lcd_dpi_panel_event_callbacks_t dpi_cbs = {
         .on_frame_buf_complete = on_frame_buf_complete,

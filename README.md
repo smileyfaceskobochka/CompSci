@@ -1,4 +1,4 @@
-# ИВТб-2301
+# ИВТб-3301
 
 Архив лабораторных работ за 1–4 семестра. Ссылки в таблицах ведут к заданиям, кодам и отчётам в этом репозитории.
 
@@ -26,7 +26,7 @@
 
 | Дисциплина | Лабораторные | Результат |
 | --- | --- | --- |
-| [Системная инженерия](labs/SysEng) | [1](labs/SysEng/lab1), [2](labs/SysEng/lab2), [3](labs/SysEng/lab3) | **5** |
+| [Системная инженерия](labs/SysEng) | [1](labs/SysEng/lab1), [2](labs/SysEng/lab2), [3](labs/SysEng/lab3) | **Зачёт** |
 | [Управление данными](labs/DB) | [1](labs/DB/lab1), [2.1](labs/DB/lab2_1), [2.2](labs/DB/lab2_2), [3](labs/DB/lab3), [4](labs/DB/lab4) | **5** |
 | [Теория автоматов](labs/AutomataTheory) | [1](labs/AutomataTheory/lab1), [2](labs/AutomataTheory/lab2), [3](labs/AutomataTheory/lab3) | **3** |
 | [Технологии программирования](labs/ProgrammingTechnology) | [1](labs/ProgrammingTechnology/lab1), [2](labs/ProgrammingTechnology/lab2), [3](labs/ProgrammingTechnology/lab3), [4](labs/ProgrammingTechnology/lab4), [5](labs/ProgrammingTechnology/lab5), [6](labs/ProgrammingTechnology/lab6) | **5** |
@@ -35,17 +35,22 @@
 
 | Дисциплина | Лабораторные | Результат |
 | --- | --- | --- |
-| [ООП](labs/OOP) | [1](labs/OOP/lab1), [2](labs/OOP/lab2), [3](labs/OOP/lab3), [4](labs/OOP/lab4) | — |
-| [Цифровая схемотехника](labs/Digital%D0%A1ircuitry) | [1](labs/Digital%D0%A1ircuitry/lab1), [2](labs/Digital%D0%A1ircuitry/lab2), [3](labs/Digital%D0%A1ircuitry/lab3), [4](labs/Digital%D0%A1ircuitry/lab4) | — |
-| [Выч. математика](labs/CompMath) и [методы оптимизации](labs/Optim) | [1](labs/CompMath/lab1), [2](labs/CompMath/lab2), [3](labs/CompMath/lab3), [4](labs/CompMath/lab4) | **1, 2, 3, 4** |
+| [ООП](labs/OOP) | [1](labs/OOP/lab1), [2](labs/OOP/lab2), [3](labs/OOP/lab3), [4](labs/OOP/lab4) | **4** |
+| [Цифровая схемотехника](labs/Digital%D0%A1ircuitry) | [1](labs/Digital%D0%A1ircuitry/lab1), [2](labs/Digital%D0%A1ircuitry/lab2), [3](labs/Digital%D0%A1ircuitry/lab3), [4](labs/Digital%D0%A1ircuitry/lab4) | **Зачёт** |
+| [Выч. математика](labs/CompMath) и [методы оптимизации](labs/Optim) | [1](labs/CompMath/lab1), [2](labs/CompMath/lab2), [3](labs/CompMath/lab3), [4](labs/CompMath/lab4) | **4** |
+
+### Семестр 5
+
+| Дисциплина | Лабораторные | Результат |
+| --- | --- | --- |
+| [ПЛИС](labs/FPGA) | [lab 1](labs/FPGA/lab1) | — |
+| [Архитектура ОС](labs/OSArch) | [lab 1](labs/OSArch/lab1), [lab 2](labs/OSArch/lab2) | — |
+| [CompArch](labs/FundOfCompArch) | [lab 1](labs/FundOfCompArch/lab1) | — |
 
 ## Другие материалы
 
 | Каталог | Что внутри |
 | --- | --- |
-| [FPGA](labs/FPGA) | SystemVerilog, Quartus II 13.1 и Icarus Verilog |
-| [Архитектура ОС](labs/OSArch) | Отчёты, иллюстрации и код лабораторных |
-| [Основы компьютерной архитектуры](labs/FundOfCompArch) | Схемы Logisim, задания и рабочие тетради |
 | [Физика](labs/Physics) | Отчёты и изображения к лабам 1–2 |
 | [Шаблоны оформления](labs/style) | Стиль и шаблон отчёта в Typst |
 
@@ -54,7 +59,4 @@
 | Ресурс | Адрес |
 | --- | --- |
 | Исходники labs | [github.com/smileyfaceskobochka/CompSci](https://github.com/smileyfaceskobochka/CompSci) |
-| Курс 5–6 семестров (локально) | `../course` |
-| Прошивка kev-p4 (локально) | `../course/sem5-6/kev-firmware/kev-p4` |
-| kev, форк курса | [github.com/smileyfaceskobochka/kev](https://github.com/smileyfaceskobochka/kev) |
 | Шаблон отчёта | [labs/style/lab-template.typ](labs/style/lab-template.typ) |

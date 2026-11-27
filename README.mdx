@@ -1,0 +1,202 @@
+---
+title: ИВТб-3301
+description: Архив лабораторных работ и полезные ссылки.
+sidebar_position: 1
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+{/* Self-contained card components — no extra components needed from the site. */}
+
+export const Card = ({href, title, tag, color = '#25c2a0', children}) => (
+  <a
+    href={href}
+    style={{
+      display: 'block',
+      padding: '1rem 1.1rem',
+      borderRadius: '14px',
+      border: '1px solid var(--ifm-color-emphasis-300)',
+      background: 'var(--ifm-background-surface-color)',
+      color: 'var(--ifm-font-color-base)',
+      textDecoration: 'none',
+      boxShadow: '0 4px 16px rgb(0 0 0 / 6%)',
+    }}>
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '0.5rem',
+      }}>
+      <strong style={{fontSize: '1.05rem', color}}>{title}</strong>
+      {tag && (
+        <span
+          style={{
+            fontSize: '0.78rem',
+            padding: '0.15rem 0.55rem',
+            borderRadius: '999px',
+            background: 'var(--ifm-color-emphasis-200)',
+            whiteSpace: 'nowrap',
+          }}>
+          {tag}
+        </span>
+      )}
+    </div>
+    <div style={{marginTop: '0.55rem', fontSize: '0.9rem', opacity: 0.8}}>
+      {children}
+    </div>
+    <div style={{marginTop: '0.7rem', fontSize: '0.8rem', color}}>
+      Открыть папку →
+    </div>
+  </a>
+);
+
+export const CardGrid = ({children}) => (
+  <div
+    style={{
+      display: 'grid',
+      gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))',
+      gap: '1rem',
+      margin: '1.25rem 0 2rem',
+    }}>
+    {children}
+  </div>
+);
+
+# ИВТб-2301
+
+Архив лабораторных работ за 1–4 семестра. Выбери семестр — карточки ведут прямо к заданиям, кодам и отчётам в репозитории.
+
+:::tip[Навигация]
+
+Ссылки на лабораторные относительные и ведут в папки `labs/` этого репозитория. Материалы 5–6 семестров вынесены в отдельный репозиторий курса — ссылка на него в разделе [Ссылки](#ссылки).
+
+:::
+
+## Лабораторные работы
+
+<Tabs>
+<TabItem value="sem1" label="Семестр 1" default>
+
+<CardGrid>
+  <Card href="./labs/Proga" title="Программирование" tag="4" color="#e15759">
+    Лабы 1–4: алгоритмы, схемы и отчёты в LaTeX.
+  </Card>
+  <Card href="./labs/CompSci" title="Информатика" tag="4" color="#4e79a7">
+    Лабы 1–8: задания и оформленные отчёты.
+  </Card>
+  <Card
+    href="./labs/OCHOBbI"
+    title="Основы инженерной культуры"
+    tag="Зачёт"
+    color="#59a14f">
+    Лабы 2–4: чертежи, пояснительные записки и отчёты.
+  </Card>
+</CardGrid>
+
+</TabItem>
+<TabItem value="sem2" label="Семестр 2">
+
+<CardGrid>
+  <Card href="./labs/Proga" title="Программирование" tag="4" color="#e15759">
+    Лабы 1–5: продолжение курса, код и оформленные отчёты.
+  </Card>
+  <Card
+    href="./labs/CompSciSem2"
+    title="Информатика"
+    tag="4"
+    color="#4e79a7">
+    Лабы 1–4: практика на Arduino и микроконтроллерах.
+  </Card>
+  <Card
+    href="./labs/DiscreteMath"
+    title="Дискретная математика"
+    tag="Зачёт"
+    color="#59a14f">
+    Лабы 1–6: множества, графы, логика и автоматики.
+  </Card>
+</CardGrid>
+
+</TabItem>
+<TabItem value="sem3" label="Семестр 3">
+
+<CardGrid>
+  <Card href="./labs/SysEng" title="Системная инженерия" tag="5" color="#f28e2b">
+    Лабы 1–3: системное проектирование и моделирование.
+  </Card>
+  <Card href="./labs/DB" title="Управление данными" tag="5" color="#76b7b2">
+    Лабы 1, 2.1, 2.2, 3–5: SQL, проектирование и код.
+  </Card>
+  <Card
+    href="./labs/AutomataTheory"
+    title="Теория автоматов"
+    tag="3"
+    color="#edc948">
+    Лабы 1–3: автоматы, грамматики и проверки.
+  </Card>
+  <Card
+    href="./labs/ProgrammingTechnology"
+    title="Технологии программирования"
+    tag="5"
+    color="#b07aa1">
+    Лабы 1–6: Android, Linux, Qt и командная работа.
+  </Card>
+</CardGrid>
+
+</TabItem>
+<TabItem value="sem4" label="Семестр 4">
+
+<CardGrid>
+  <Card href="./labs/OOP" title="ООП" tag="в работе" color="#b07aa1">
+    Лабы 1–4, веб-проект и SQL-инициализация базы.
+  </Card>
+  <Card
+    href="./labs/Digital%D0%A1ircuitry"
+    title="Цифровая схемотехника"
+    tag="лабы 1–4"
+    color="#76b7b2">
+    Сумматоры, компараторы, счётчики и триггеры.
+  </Card>
+  <Card href="./labs/FPGA" title="FPGA (практика)" tag="lab 1" color="#4e79a7">
+    SystemVerilog, Quartus II 13.1 и Icarus Verilog.
+  </Card>
+  <Card
+    href="./labs/CompMath"
+    title="Выч. математика и оптимизация"
+    tag="1–4"
+    color="#e15759">
+    Численные методы; методы оптимизации — в <a href="./labs/Optim">отдельном каталоге</a>.
+  </Card>
+</CardGrid>
+
+</TabItem>
+</Tabs>
+
+## Другие материалы
+
+<CardGrid>
+  <Card href="./labs/OSArch" title="Архитектура ОС" color="#4e79a7">
+    Лабораторные по системам и архитектуре, отчёты и иллюстрации.
+  </Card>
+  <Card
+    href="./labs/FundOfCompArch"
+    title="Основы компьютерной архитектуры"
+    color="#76b7b2">
+    Схемы Logisim, задания и рабочие тетради.
+  </Card>
+  <Card href="./labs/Physics" title="Физика" color="#f28e2b">
+    Лабы 1–2 с отчётами и изображениями.
+  </Card>
+  <Card href="./labs/style" title="Шаблоны оформления" color="#59a14f">
+    Стиль и шаблон отчёта в Typst.
+  </Card>
+</CardGrid>
+
+## Ссылки
+
+- [GitHub: smileyfaceskobochka/CompSci](https://github.com/smileyfaceskobochka/CompSci) — этот репозиторий.
+- [Курс 5–6 семестров](../course) — отдельный репозиторий с материалами курса.
+- [kev](../course/sem5-6/kev) — базовый стек и эксперименты курса.
+- [kev-p4](../course/sem5-6/kev-firmware/kev-p4) — прошивка для ESP32-P4.
+- [Шаблон отчёта](./labs/style/lab-template.typ) — чтобы начать новый лабораторный отчёт.

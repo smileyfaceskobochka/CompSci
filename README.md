@@ -30,6 +30,7 @@
 | [Управление данными](labs/DB) | [1](labs/DB/lab1), [2.1](labs/DB/lab2_1), [2.2](labs/DB/lab2_2), [3](labs/DB/lab3), [4](labs/DB/lab4) | **5** |
 | [Теория автоматов](labs/AutomataTheory) | [1](labs/AutomataTheory/lab1), [2](labs/AutomataTheory/lab2), [3](labs/AutomataTheory/lab3) | **3** |
 | [Технологии программирования](labs/ProgrammingTechnology) | [1](labs/ProgrammingTechnology/lab1), [2](labs/ProgrammingTechnology/lab2), [3](labs/ProgrammingTechnology/lab3), [4](labs/ProgrammingTechnology/lab4), [5](labs/ProgrammingTechnology/lab5), [6](labs/ProgrammingTechnology/lab6) | **5** |
+| [Физика](labs/Physics) | [1](labs/Physics/lab1), [2](labs/Physics/lab2) | **Зачёт** |
 
 ### Семестр 4
 
@@ -51,7 +52,6 @@
 
 | Каталог | Что внутри |
 | --- | --- |
-| [Физика](labs/Physics) | Отчёты и изображения к лабам 1–2 |
 | [Шаблоны оформления](labs/style) | Стиль и шаблон отчёта в Typst |
 
 ## Ссылки

@@ -1,0 +1,63 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='780' height='430' viewBox='0 0 780 430'>
+<defs><marker id='arr' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#111111'/></marker></defs>
+<rect width='780' height='430' fill='white'/>
+<g stroke='#111111' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'>
+<path d='M330,45 H353.0 A21.0,21.0 0 0 1 353.0,87 H330 Z'/>
+<text x='324' y='39' font-size='12' text-anchor='end' font-weight='normal' fill='#8a8a8a' font-family='DejaVu Sans, sans-serif'>t1</text>
+<polyline points='308,52 330,52'/>
+<text x='302' y='56' font-size='13' text-anchor='end' font-weight='normal' fill='#222' font-family='DejaVu Sans Mono, monospace'>b</text>
+<polyline points='308,66 330,66'/>
+<text x='302' y='70' font-size='13' text-anchor='end' font-weight='normal' fill='#222' font-family='DejaVu Sans Mono, monospace'>~y</text>
+<polyline points='308,80 330,80'/>
+<text x='302' y='84' font-size='13' text-anchor='end' font-weight='normal' fill='#222' font-family='DejaVu Sans Mono, monospace'>~y</text>
+<polyline points='374,66 460,66 460,77 506,77'/>
+<path d='M330,110 H353.0 A21.0,21.0 0 0 1 353.0,152 H330 Z'/>
+<text x='324' y='104' font-size='12' text-anchor='end' font-weight='normal' fill='#8a8a8a' font-family='DejaVu Sans, sans-serif'>t2</text>
+<polyline points='308,131 330,131'/>
+<text x='302' y='135' font-size='13' text-anchor='end' font-weight='normal' fill='#222' font-family='DejaVu Sans Mono, monospace'>b</text>
+<polyline points='374,131 467,131 467,121 506,121'/>
+<path d='M330,175 H353.0 A21.0,21.0 0 0 1 353.0,217 H330 Z'/>
+<text x='324' y='169' font-size='12' text-anchor='end' font-weight='normal' fill='#8a8a8a' font-family='DejaVu Sans, sans-serif'>t3</text>
+<polyline points='308,182 330,182'/>
+<text x='302' y='186' font-size='13' text-anchor='end' font-weight='normal' fill='#222' font-family='DejaVu Sans Mono, monospace'>b</text>
+<polyline points='308,196 330,196'/>
+<text x='302' y='200' font-size='13' text-anchor='end' font-weight='normal' fill='#222' font-family='DejaVu Sans Mono, monospace'>~b</text>
+<polyline points='308,210 330,210'/>
+<text x='302' y='214' font-size='13' text-anchor='end' font-weight='normal' fill='#222' font-family='DejaVu Sans Mono, monospace'>b</text>
+<polyline points='374,196 474,196 474,165 506,165'/>
+<path d='M330,240 H353.0 A21.0,21.0 0 0 1 353.0,282 H330 Z'/>
+<text x='324' y='234' font-size='12' text-anchor='end' font-weight='normal' fill='#8a8a8a' font-family='DejaVu Sans, sans-serif'>t4</text>
+<polyline points='308,261 330,261'/>
+<text x='302' y='265' font-size='13' text-anchor='end' font-weight='normal' fill='#222' font-family='DejaVu Sans Mono, monospace'>b</text>
+<polyline points='374,261 481,261 481,209 506,209'/>
+<path d='M330,305 H353.0 A21.0,21.0 0 0 1 353.0,347 H330 Z'/>
+<text x='324' y='299' font-size='12' text-anchor='end' font-weight='normal' fill='#8a8a8a' font-family='DejaVu Sans, sans-serif'>t5</text>
+<polyline points='308,318 330,318'/>
+<text x='302' y='322' font-size='13' text-anchor='end' font-weight='normal' fill='#222' font-family='DejaVu Sans Mono, monospace'>~a</text>
+<polyline points='308,334 330,334'/>
+<text x='302' y='338' font-size='13' text-anchor='end' font-weight='normal' fill='#222' font-family='DejaVu Sans Mono, monospace'>b</text>
+<polyline points='374,326 488,326 488,253 506,253'/>
+<path d='M500,55 C 514,59 526,67 546,165.0 C 526,263 514,271 500,275 C 509,213.4 509,116.60000000000001 500,55 Z'/>
+<polyline points='576,58 576,165'/>
+<circle cx='576' cy='58' r='3.4' fill='#111111' stroke='none'/>
+<circle cx='576' cy='138' r='3.4' fill='#111111' stroke='none'/>
+<polyline points='546,165 576,165'/>
+<text x='584' y='171' font-size='18' text-anchor='start' font-weight='bold' fill='#111111' font-family='DejaVu Sans, sans-serif'>F</text>
+<path d='M588,45 H611.0 A21.0,21.0 0 0 1 611.0,87 H588 Z'/>
+<polyline points='566,58 588,58'/>
+<polyline points='566,74 588,74'/>
+<text x='560' y='62' font-size='13' text-anchor='end' font-weight='normal' fill='#222' font-family='DejaVu Sans Mono, monospace'>F</text>
+<text x='560' y='78' font-size='13' text-anchor='end' font-weight='normal' fill='#222' font-family='DejaVu Sans Mono, monospace'>x</text>
+<polyline points='632,66 658,66'/>
+<text x='664' y='72' font-size='18' text-anchor='start' font-weight='bold' fill='#111111' font-family='DejaVu Sans, sans-serif'>c</text>
+<path d='M588,125 H611.0 A21.0,21.0 0 0 1 611.0,167 H588 Z'/>
+<polyline points='566,138 588,138'/>
+<polyline points='566,154 588,154'/>
+<text x='560' y='142' font-size='13' text-anchor='end' font-weight='normal' fill='#222' font-family='DejaVu Sans Mono, monospace'>F</text>
+<text x='560' y='158' font-size='13' text-anchor='end' font-weight='normal' fill='#222' font-family='DejaVu Sans Mono, monospace'>y</text>
+<polyline points='632,146 658,146'/>
+<text x='664' y='152' font-size='18' text-anchor='start' font-weight='bold' fill='#111111' font-family='DejaVu Sans, sans-serif'>d</text>
+<text x='20' y='400' font-size='15' text-anchor='start' font-weight='normal' fill='#333' font-family='DejaVu Sans, sans-serif'>F = (b ∧ ¬y ∧ ¬y) ∨ b ∨ (b ∧ ¬b ∧ b) ∨ b ∨ (¬a ∧ b)   →   F = b</text>
+<text x='20' y='420' font-size='14' text-anchor='start' font-weight='normal' fill='#333' font-family='DejaVu Sans, sans-serif'>c = x ∧ F,   d = y ∧ F</text>
+</g>
+</svg>

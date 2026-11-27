@@ -48,19 +48,19 @@
 
 #let par-spacing = 0.85em
 
-// `below`, а не `above`: у заголовка уже есть свой `below: 0.9em`, поэтому
-// между заголовком и абзацем отступ получается ровно один. Между двумя
-// соседними абзацами, обёрнутыми в `ind`, отступ тоже сохраняется.
-// Нулевые отступы здесь приводят к наложению строк друг на друга.
+// `above` = `below` = par-spacing: каждый `ind` — самостоятельный блок, и
+// промежуток нужен с обеих сторон. Внутри блока par.spacing тоже равен
+// par-spacing. Нулевые отступы (как было раньше) приводят к наложению строк
+// друг на друга: при кегле 14pt и leading 1.5em глифы выше, чем шаг блоков.
 #let ind(body) = block(
   width: 100%,
   breakable: true,
-  above: 0pt,
+  above: par-spacing,
   below: par-spacing,
   stroke: none,
   inset: 0pt,
 )[
-  #set par(first-line-indent: red-line, spacing: 0pt)
+  #set par(first-line-indent: red-line, spacing: par-spacing)
   #body
 ]
 
@@ -197,7 +197,7 @@
 
       #v(1fr)
 
-      #align(center)[#city \\ #year]
+      #align(center)[#city \ #year]
     ],
   )
 }
@@ -240,8 +240,13 @@
   show link: set text(fill: blue)
 
   // списки: itemize с меткой "--", enumerate с "1."
-  set list(indent: red-line, marker: [--], spacing: 0.25em, body-indent: 0.6em)
-  set enum(indent: red-line, numbering: "1.", spacing: 0.25em, body-indent: 0.6em)
+  // spacing 0.25em при leading 1.5em склеивал пункты вплотную — 0.9em даёт
+  // такой же промежуток, как между обычными абзацами.
+  set list(indent: red-line, marker: [--], spacing: 0.9em, body-indent: 0.6em)
+  set enum(indent: red-line, numbering: "1.", spacing: 0.9em, body-indent: 0.6em)
+
+  // выключные формулы — отдельные блоки, им нужен воздух сверху и снизу
+  show math.equation.where(block: true): set block(above: 0.9em, below: 0.9em)
 
   // таблицы
   set table(

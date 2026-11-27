@@ -1,0 +1,25 @@
+set_global_assignment -name FAMILY "Cyclone III"
+set_global_assignment -name DEVICE EP3C5E144C8
+set_global_assignment -name TOP_LEVEL_ENTITY lr1_top
+set_global_assignment -name ORIGINAL_QUARTUS_VERSION 13.1
+set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files
+set_global_assignment -name MIN_CORE_JUNCTION_TEMP 0
+set_global_assignment -name MAX_CORE_JUNCTION_TEMP 85
+
+# --- project sources -------------------------------------------------------
+set_global_assignment -name SYSTEMVERILOG_FILE ../src/lr1_top.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../src/oa_cell.sv
+set_global_assignment -name VHDL_FILE ../rtl/USBBridge.vhd
+set_global_assignment -name VHDL_FILE ../rtl/USB_RG8E.vhd
+set_global_assignment -name VHDL_FILE ../rtl/USB_MUX1x2.vhd
+set_global_assignment -name VHDL_FILE ../rtl/USB_MUX8x2.vhd
+set_global_assignment -name VHDL_FILE ../rtl/USB_MUX8x19.vhd
+set_global_assignment -name VHDL_FILE ../rtl/USB_DC8.vhd
+set_global_assignment -name VHDL_FILE ../rtl/usb_dc3.vhd
+set_global_assignment -name VHDL_FILE ../rtl/USB_CT3.vhd
+set_global_assignment -name AHDL_FILE ../rtl/PLL1.tdf
+
+# --- pin assignments -------------------------------------------------------
+source ../constraints/lr1_pins.qsf
+
+set_global_assignment -name LAST_QUARTUS_VERSION 13.1

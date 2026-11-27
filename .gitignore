@@ -119,8 +119,20 @@ _minted/
 # Вложенный git-репозиторий лабораторной (форк dispatcher)
 labs/OSArch/lab2/code/
 
-# Вложенный клон kev — живёт в своём форке github.com/smileyfaceskobochka/kev
-course/sem5-6/kev/
+# Qt/CMake build outputs (generated per lab)
+labs/DB/lab4/code/.qt
+labs/DB/lab4/code/pozordom_autogen
+labs/DB/lab4/code/pozordom
+labs/DB/lab4/code/Makefile
+labs/DB/lab4/code/cmake_install.cmake
+labs/AutomataTheory/lab1/code/.qt/
+labs/AutomataTheory/lab1/code/AutomataTheory-qt
+labs/AutomataTheory/lab1/code/AutomataTheory-qt_autogen/
+labs/AutomataTheory/lab1/code/Makefile
+labs/AutomataTheory/lab1/code/cmake_install.cmake
 
-# Кев-P4 вынесен в отдельный репозиторий (kev-firmware/kev-p4)
-course/sem5-6/kev-firmware/kev-p4/
+# Quartus/ModelSim build outputs
+labs/FPGA/lab1/fpga/output_files/
+labs/FPGA/work/
+labs/FPGA/transcript
+

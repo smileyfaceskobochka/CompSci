@@ -147,9 +147,25 @@ fi
 
 # --- bridge probe ------------------------------------------------------------
 hr; echo "5. USBBridge probe (only possible in state (b))"
-GUI=$(ls "$ROOT"/tools/schemkp-gui/target/release/schemkp-gui 2>/dev/null | head -1)
+# The host tool is a separate repository (schemkp-gui); it is not vendored
+# here. Resolve it via SCHEMKP_GUI, a sibling checkout, or PATH.
+resolve_gui() {
+    if [ -n "${SCHEMKP_GUI:-}" ] && [ -x "$SCHEMKP_GUI" ]; then
+        printf '%s\n' "$SCHEMKP_GUI"
+        return 0
+    fi
+    local c
+    for c in "$ROOT/../../../../schemkp-gui/target/release/schemkp-gui" \
+             "$ROOT/../../schemkp-gui/target/release/schemkp-gui" \
+             "$(command -v schemkp-gui 2>/dev/null || true)"; do
+        [ -n "$c" ] && [ -x "$c" ] && { printf '%s\n' "$c"; return 0; }
+    done
+    return 1
+}
+GUI=$(resolve_gui || true)
 if [ -z "$GUI" ]; then
-    warn "schemkp-gui is not built, skipping the bridge probe"
+    warn "schemkp-gui is not found, skipping the bridge probe"
+    warn "build the separate schemkp-gui project and set SCHEMKP_GUI to its binary"
     exit 0
 fi
 

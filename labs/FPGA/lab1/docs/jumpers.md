@@ -34,25 +34,28 @@ With this state the bridge enumerates as `USB-Blaster` on the PC
 
 ## State matrix (experimentally observed)
 
-| TYPE | MODE (physical cap position) | USB enum (09fb:6001) | JTAG chain | program attempt |
-|------|------------------------------|----------------------|------------|-----------------|
-| short | near USB connector (pins 1-2) | present, stable | intermittently UP (`020F10DD`); breaks under/after config shift | ID read OK during pgm setup, then `Error 209015: found 0x00000000` mid-configuration; one success observed early in the session |
-| short | far from USB (outer pair) | absent — bridge drops off the bus entirely | n/a | n/a |
-| open | near USB connector | present, stable | CHAIN DEAD (no ID reads, stable) | failed: can't scan chain (213019) |
-| open | far from USB | not tested | not tested | not tested |
+| TYPE | MODE (physical cap position) | USB enum (09fb:6001) | JTAG chain | program / bridge |
+|------|------------------------------|----------------------|------------|------------------|
+| short | near USB connector (pins 1-2) | present, stable | UP (`020F10DD`) | programming succeeds (verified twice on 2026-12-03) |
+| short | far from USB (outer pair) | **absent** — FT245R drops off the bus | n/a | n/a |
+| open | near USB connector | present, stable | CHAIN DEAD | bridge silent: FT245R still belongs to the CPLD |
+| open | far from USB | **present**, stable | CHAIN DEAD | **(b): bridge answers**; `--cell-test` PASS 16/16 after the host resets the FT245R bit mode |
 
 Conclusions:
 
-- **MODE selects the direction of the bridge**: near-USB position routes
-  the FT245R-based bridge to JTAG duty (USB-Blaster function); far
-  position is a parallel/FIFO "USB interface" mode (used by the
-  SchemKP.exe testing software in the first-cycle manual) — in it the
-  bridge does not enumerate as anything on this Linux system.
-- **TYPE shorts the JTAG section to the FPGA**: with TYPE open the Cyclone
-  III never answers on the chain (stable, reproducible). With TYPE short
-  the chain is alive.
+- **MODE selects the direction of the bridge**: near-USB position routes the
+  FT245R-based bridge to JTAG duty (USB-Blaster function, state а); far
+  position routes it to the FPGA (state б, SchemKP.exe testing software).
+- **TYPE shorts the JTAG section to the FPGA**: with TYPE open the Cyclone III
+  never answers on the chain. In state (б) the chain is dead by design.
+- **TYPE short + MODE far is not a valid state**: the FT245R disappears from
+  USB entirely. Use TYPE open for state (б).
+- The host tool must reset the FT245R to FIFO mode on open
+  (`FT_SetBitMode(0xFF, 0)`), exactly as `SchemKP.exe` does. `jtagd`/Quartus
+  leave the shared chip in a non-FIFO mode; without the reset the bridge stays
+  silent even though the FPGA is configured.
 - The silk screen near TYPE was reported as `sh: dis fpga` /
-  `op: ena ext`. That literal reading contradicts all experiments and the
+  `op: ena ext`. That literal reading contradicts the experiments and the
   manuals; treat it as unverified / likely misread. The manuals and the
   experiments above are authoritative.
 
@@ -80,12 +83,11 @@ the built-in USB-Blaster — the documented answer per both manuals:
 
 ## Open issue
 
-Even in the verified programming state, `quartus_pgm` deterministically
-loses the chain during the bulk configuration shift (`expected 020F10DD,
-found 00000000`, error 209015) after the initial ID read succeeds
-(info 209017). USB-level stability was verified via kernel logs (no
-re-enumerations during attempts). One configuration attempt completed
-successfully earlier in the session (Done LED pulse, design observed
-working). Suspects: marginal connection on the JTAG lines, or current
-quality of the USB port; retrying after `RESET` and trying another
-USB port is recommended before further attempts.
+Earlier in the session `quartus_pgm` lost the chain during the bulk
+configuration shift (`expected 020F10DD, found 00000000`, error 209015) after
+the initial ID read succeeded. On 2026-12-03 two programming runs in state (а)
+completed with `Configuration succeeded` and JTAG ID `0x020F10DD`; the 209015
+failure was not reproduced. If it reappears, first check that `TYPE` is fully
+shorted and `MODE` is on the near pair, then retry and try another USB port.
+A `jtagconfig` chain error with `TYPE` open is expected (JTAG disconnected),
+not a fault.

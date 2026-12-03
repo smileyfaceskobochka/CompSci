@@ -7,6 +7,9 @@ and verified through a Linux replacement of `SchemKP.exe`.
 
 Report (Typst, Russian): [`docs/report.typ`](docs/report.typ)
 
+The host interface tool (Linux replacement of `SchemKP.exe`) is a separate
+project, `schemkp-gui`; its software report lives there, not in this lab.
+
 Appendix Б of the report contains the full SystemVerilog listings
 (`oa_cell.sv`, `lr1_top.sv`, `tb_oa.sv`). The listings are pulled in with
 Typst's `read()`, so they always match the files in `src/` and `sim/`.
@@ -50,7 +53,6 @@ operation 2:  d = y ∧ F = y ∧ b
 | `docs/jumpers.md` | TYPE/MODE jumper states |
 | `fpga/lr1.qpf`, `fpga/lr1.qsf` | Quartus II 13.1 project |
 | `constraints/lr1_pins.qsf` | Pin assignments (from the course stub project) |
-| `tools/schemkp-gui/` | Linux replacement for SchemKP.exe (Rust + egui, no FTDI C libs) |
 
 ## Quick start
 
@@ -70,39 +72,30 @@ source ../.env
 ```
 
 `program.sh` refuses to program unless the JTAG chain answers, which is only
-the case in jumper state а. After programming, move the jumpers to state б and
-check the interface:
+the case in jumper state а. After programming, move the jumpers to state б
+*without unplugging USB and without pressing `RESET`*, then check the
+interface. The host tool is a separate project; build it there and either put
+the binary on `PATH` or set `SCHEMKP_GUI`:
 
 ```bash
 ./scripts/program.sh --probe
-tools/schemkp-gui/target/release/schemkp-gui          # GUI copy of SchemKP.exe
-tools/schemkp-gui/target/release/schemkp-gui --status  # bridge status, no GUI
-tools/schemkp-gui/target/release/schemkp-gui --cell-test  # exhaustive check
+schemkp-gui --status        # bridge status, no GUI
+schemkp-gui --cell-test     # exhaustive check
+# or: SCHEMKP_GUI=/path/to/schemkp-gui ./scripts/program.sh --probe
 ```
 
-Build the GUI tool once from `tools/schemkp-gui/` (`cargo build --release`,
-offline with the cached crates is fine).
+## Laboratory interface tool
 
-## SchemKP GUI
+The lab is verified through the miniDiLaB-CIII USB interface (`USBBridge` in
+the FPGA plus a host program). The host tool is a separate project,
+`schemkp-gui`: Rust, `schemkp-core` (USB/FT245R + protocol) and a Slint UI,
+with headless `--status`/`--cell-test` modes. It is not vendored in this
+repository.
 
-`tools/schemkp-gui` is a Linux rewrite of the vendor's Windows utility
-`SchemKP.exe` (Delphi VCL). The bridge protocol and the `DOStrobes` register
-address (0x11) were recovered by disassembling the original binary and
-confirmed against `rtl/USBBridge.vhd` / `USB_DC8.vhd`. The UI reproduces the
-original form: «ШиВх»/«ШиВых» fields in 16сс/10cc/2сс/ПК/ОК/ДК/ПЗ, 4×16
-checkbox grids of Y and P signals, «Стробы», «Флаги», «Режим», floating-point
-number-format options and a status bar. USB access is pure Rust (`nusb`
-behind `ftdi-nusb`), no libftdi/libusb C libraries.
-
-```bash
-cd tools/schemkp-gui
-cargo build --release            # or CARGO_TARGET_DIR=... cargo build
-./target/release/schemkp-gui     # opens with the board if it is on the bus
-./target/release/schemkp-gui --status        # headless: dump bridge registers
-./target/release/schemkp-gui --cell-test     # headless: truth table of the cell
-./target/release/schemkp-gui --smoke         # self-closing check, no display
-cargo test                                   # protocol/format unit tests
-```
+`program.sh --probe` resolves the tool via `SCHEMKP_GUI`, a sibling
+`schemkp-gui` checkout, or `PATH`. The lab report only needs the interface
+screenshots and the `--status`/`--cell-test` results, which are in
+`docs/evidence/`. The software report lives in the `schemkp-gui` repository.
 
 ## Cell wiring
 
@@ -127,6 +120,9 @@ LED indication matches the manual's checks: `led3` = OClk, `led4` = Reset,
 - Programming mode (а): `TYPE` shorted, `MODE` cap on the pair nearest the USB
   connector — see [`docs/jumpers.md`](docs/jumpers.md).
 - Interface mode (б): `TYPE` on one pin, `MODE` on the far pair.
+- After programming, move the jumpers to (б) **without unplugging the USB
+  cable and without pressing `RESET`**. `TYPE` shorted together with `MODE` on
+  the far pair is neither state: the FT245R disappears from the USB bus.
 - **The RESET button erases the SRAM configuration.** After pressing it (or
   after a power cycle) the bitstream must be loaded again: put the jumpers back
   into state а, run `./scripts/program.sh`, then return to state б.
@@ -141,4 +137,7 @@ LED indication matches the manual's checks: `led3` = OClk, `led4` = Reset,
 - Cell simulated exhaustively: 16/16 PASS.
 - Quartus build: 0 errors, 183 LEs (4 %), 129 registers, 22 pins.
 - Board programmed successfully (`lr1.sof`, JTAG ID `0x020F10DD`).
-- On-board interface check requires the jumpers in state б.
+- On-board check: the external `schemkp-gui --cell-test` gives
+  **PASS: 16/16** with the jumpers in state б; `--status` reads the bridge
+  registers. The tool's own details (FT245R reset, Slint UI) are documented in
+  its separate repository.

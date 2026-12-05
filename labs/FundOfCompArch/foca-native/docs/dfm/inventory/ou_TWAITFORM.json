@@ -1,0 +1,94 @@
+{
+  "resource": "ОУ_TWAITFORM",
+  "root": "TWaitForm",
+  "name": "WaitForm",
+  "form": {
+    "Left": 305,
+    "Top": 241,
+    "BorderIcons": [],
+    "BorderStyle": {
+      "ident": "bsDialog"
+    },
+    "Caption": "Подождите...",
+    "ClientHeight": 65,
+    "ClientWidth": 279,
+    "Color": {
+      "ident": "clBtnFace"
+    },
+    "Font.Charset": {
+      "ident": "DEFAULT_CHARSET"
+    },
+    "Font.Color": {
+      "ident": "clWindowText"
+    },
+    "Font.Height": -11,
+    "Font.Name": "MS Sans Serif",
+    "Font.Style": [],
+    "OldCreateOrder": false,
+    "Position": {
+      "ident": "poDesktopCenter"
+    },
+    "Scaled": false,
+    "PixelsPerInch": 96,
+    "TextHeight": 13
+  },
+  "components": [
+    {
+      "path": "WaitForm",
+      "class": "TWaitForm",
+      "name": "WaitForm",
+      "left": 305,
+      "top": 241,
+      "width": null,
+      "height": null,
+      "client_width": 279,
+      "client_height": 65,
+      "caption": "Подождите...",
+      "text": null,
+      "hint": null,
+      "enabled": null,
+      "visible": null,
+      "tab_order": null,
+      "shortcut": null,
+      "events": {}
+    },
+    {
+      "path": "WaitForm/Label1",
+      "class": "TLabel",
+      "name": "Label1",
+      "left": 24,
+      "top": 8,
+      "width": 210,
+      "height": 13,
+      "client_width": null,
+      "client_height": null,
+      "caption": "Подождите идёт формирование отчёта ...",
+      "text": null,
+      "hint": null,
+      "enabled": null,
+      "visible": null,
+      "tab_order": null,
+      "shortcut": null,
+      "events": {}
+    },
+    {
+      "path": "WaitForm/ProgressBar1",
+      "class": "TProgressBar",
+      "name": "ProgressBar1",
+      "left": 24,
+      "top": 32,
+      "width": 234,
+      "height": 16,
+      "client_width": null,
+      "client_height": null,
+      "caption": null,
+      "text": null,
+      "hint": null,
+      "enabled": null,
+      "visible": null,
+      "tab_order": 0,
+      "shortcut": null,
+      "events": {}
+    }
+  ]
+}

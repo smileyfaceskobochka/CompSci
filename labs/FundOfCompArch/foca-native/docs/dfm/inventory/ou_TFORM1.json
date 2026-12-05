@@ -1,0 +1,209 @@
+{
+  "resource": "ОУ_TFORM1",
+  "root": "TForm1",
+  "name": "Form1",
+  "form": {
+    "Left": 24,
+    "Top": 415,
+    "Width": 286,
+    "Height": 255,
+    "Caption": "Трасса выполнения микропрограммы",
+    "Color": {
+      "ident": "clBtnFace"
+    },
+    "Font.Charset": {
+      "ident": "DEFAULT_CHARSET"
+    },
+    "Font.Color": {
+      "ident": "clWindowText"
+    },
+    "Font.Height": -11,
+    "Font.Name": "MS Sans Serif",
+    "Font.Style": [],
+    "FormStyle": {
+      "ident": "fsStayOnTop"
+    },
+    "OldCreateOrder": false,
+    "Scaled": false,
+    "PixelsPerInch": 96,
+    "TextHeight": 13
+  },
+  "components": [
+    {
+      "path": "Form1",
+      "class": "TForm1",
+      "name": "Form1",
+      "left": 24,
+      "top": 415,
+      "width": 286,
+      "height": 255,
+      "client_width": null,
+      "client_height": null,
+      "caption": "Трасса выполнения микропрограммы",
+      "text": null,
+      "hint": null,
+      "enabled": null,
+      "visible": null,
+      "tab_order": null,
+      "shortcut": null,
+      "events": {}
+    },
+    {
+      "path": "Form1/HeaderControl1",
+      "class": "THeaderControl",
+      "name": "HeaderControl1",
+      "left": 0,
+      "top": 0,
+      "width": 278,
+      "height": 17,
+      "client_width": null,
+      "client_height": null,
+      "caption": null,
+      "text": null,
+      "hint": null,
+      "enabled": null,
+      "visible": null,
+      "tab_order": null,
+      "shortcut": null,
+      "events": {},
+      "sections": [
+        {
+          "text": "MK",
+          "width": 30,
+          "alignment": "taCenter"
+        },
+        {
+          "text": null,
+          "width": 62,
+          "alignment": "taCenter"
+        },
+        {
+          "text": null,
+          "width": 62,
+          "alignment": "taCenter"
+        },
+        {
+          "text": null,
+          "width": 62,
+          "alignment": "taCenter"
+        },
+        {
+          "text": null,
+          "width": 62,
+          "alignment": "taCenter"
+        },
+        {
+          "text": null,
+          "width": 62,
+          "alignment": "taCenter"
+        },
+        {
+          "text": null,
+          "width": 62,
+          "alignment": "taCenter"
+        },
+        {
+          "text": null,
+          "width": 62,
+          "alignment": "taCenter"
+        },
+        {
+          "text": null,
+          "width": 62,
+          "alignment": "taCenter"
+        },
+        {
+          "text": null,
+          "width": 62,
+          "alignment": "taCenter"
+        },
+        {
+          "text": null,
+          "width": 62,
+          "alignment": "taCenter"
+        },
+        {
+          "text": null,
+          "width": 62,
+          "alignment": "taCenter"
+        },
+        {
+          "text": null,
+          "width": 62,
+          "alignment": "taCenter"
+        },
+        {
+          "text": null,
+          "width": 62,
+          "alignment": "taCenter"
+        },
+        {
+          "text": null,
+          "width": 62,
+          "alignment": "taCenter"
+        },
+        {
+          "text": null,
+          "width": 62,
+          "alignment": "taCenter"
+        },
+        {
+          "text": null,
+          "width": 62,
+          "alignment": "taCenter"
+        }
+      ]
+    },
+    {
+      "path": "Form1/ListBox1",
+      "class": "TListBox",
+      "name": "ListBox1",
+      "left": 0,
+      "top": 17,
+      "width": 278,
+      "height": 194,
+      "client_width": null,
+      "client_height": null,
+      "caption": null,
+      "text": null,
+      "hint": null,
+      "enabled": null,
+      "visible": null,
+      "tab_order": 1,
+      "shortcut": null,
+      "events": {},
+      "items": []
+    },
+    {
+      "path": "Form1/HeaderControl2",
+      "class": "THeaderControl",
+      "name": "HeaderControl2",
+      "left": 0,
+      "top": 211,
+      "width": 278,
+      "height": 17,
+      "client_width": null,
+      "client_height": null,
+      "caption": null,
+      "text": null,
+      "hint": null,
+      "enabled": null,
+      "visible": null,
+      "tab_order": null,
+      "shortcut": null,
+      "events": {},
+      "sections": [
+        {
+          "text": "Текущяя микрокоманда:",
+          "width": 140,
+          "alignment": null
+        },
+        {
+          "text": null,
+          "width": 800,
+          "alignment": null
+        }
+      ]
+    }
+  ]
+}

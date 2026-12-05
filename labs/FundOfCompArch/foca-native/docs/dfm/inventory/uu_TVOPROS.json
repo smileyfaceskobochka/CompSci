@@ -1,0 +1,165 @@
+{
+  "resource": "УУ_TVOPROS",
+  "root": "TVopros",
+  "name": "Vopros",
+  "form": {
+    "Left": 211,
+    "Top": 136,
+    "BorderStyle": {
+      "ident": "bsDialog"
+    },
+    "Caption": "Вопросы",
+    "ClientHeight": 192,
+    "ClientWidth": 476,
+    "Color": {
+      "ident": "clBtnFace"
+    },
+    "Font.Charset": {
+      "ident": "DEFAULT_CHARSET"
+    },
+    "Font.Color": {
+      "ident": "clWindowText"
+    },
+    "Font.Height": -11,
+    "Font.Name": "MS Sans Serif",
+    "Font.Style": [],
+    "OldCreateOrder": false,
+    "Position": {
+      "ident": "poScreenCenter"
+    },
+    "Scaled": false,
+    "OnCreate": {
+      "ident": "FormCreate"
+    },
+    "OnShow": {
+      "ident": "FormShow"
+    },
+    "PixelsPerInch": 96,
+    "TextHeight": 13
+  },
+  "components": [
+    {
+      "path": "Vopros",
+      "class": "TVopros",
+      "name": "Vopros",
+      "left": 211,
+      "top": 136,
+      "width": null,
+      "height": null,
+      "client_width": 476,
+      "client_height": 192,
+      "caption": "Вопросы",
+      "text": null,
+      "hint": null,
+      "enabled": null,
+      "visible": null,
+      "tab_order": null,
+      "shortcut": null,
+      "events": {
+        "OnCreate": "FormCreate",
+        "OnShow": "FormShow"
+      }
+    },
+    {
+      "path": "Vopros/Memo1",
+      "class": "TMemo",
+      "name": "Memo1",
+      "left": 24,
+      "top": 75,
+      "width": 433,
+      "height": 65,
+      "client_width": null,
+      "client_height": null,
+      "caption": null,
+      "text": null,
+      "hint": null,
+      "enabled": null,
+      "visible": null,
+      "tab_order": 0,
+      "shortcut": null,
+      "events": {}
+    },
+    {
+      "path": "Vopros/Comments",
+      "class": "TMemo",
+      "name": "Comments",
+      "left": 24,
+      "top": 8,
+      "width": 433,
+      "height": 65,
+      "client_width": null,
+      "client_height": null,
+      "caption": null,
+      "text": null,
+      "hint": null,
+      "enabled": null,
+      "visible": null,
+      "tab_order": 1,
+      "shortcut": null,
+      "events": {}
+    },
+    {
+      "path": "Vopros/Button3",
+      "class": "TBitBtn",
+      "name": "Button3",
+      "left": 384,
+      "top": 152,
+      "width": 75,
+      "height": 25,
+      "client_width": null,
+      "client_height": null,
+      "caption": "OK",
+      "text": null,
+      "hint": null,
+      "enabled": null,
+      "visible": false,
+      "tab_order": 2,
+      "shortcut": null,
+      "events": {
+        "OnClick": "Button3Click"
+      }
+    },
+    {
+      "path": "Vopros/Button1",
+      "class": "TBitBtn",
+      "name": "Button1",
+      "left": 384,
+      "top": 152,
+      "width": 75,
+      "height": 25,
+      "client_width": null,
+      "client_height": null,
+      "caption": "Next",
+      "text": null,
+      "hint": null,
+      "enabled": null,
+      "visible": null,
+      "tab_order": 3,
+      "shortcut": null,
+      "events": {
+        "OnClick": "Button1Click"
+      }
+    },
+    {
+      "path": "Vopros/Button2",
+      "class": "TBitBtn",
+      "name": "Button2",
+      "left": 296,
+      "top": 152,
+      "width": 75,
+      "height": 25,
+      "client_width": null,
+      "client_height": null,
+      "caption": "Prev",
+      "text": null,
+      "hint": null,
+      "enabled": null,
+      "visible": false,
+      "tab_order": 4,
+      "shortcut": null,
+      "events": {
+        "OnClick": "Button2Click"
+      }
+    }
+  ]
+}

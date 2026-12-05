@@ -1,0 +1,6 @@
+# Rust build output
+/target/
+
+# Keep the application lockfile for reproducible builds (the repo root ignores
+# `cargo.lock` globally).
+!Cargo.lock

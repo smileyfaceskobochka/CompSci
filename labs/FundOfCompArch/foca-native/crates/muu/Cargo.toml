@@ -1,0 +1,18 @@
+[package]
+name = "foca-muu"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "foca-muu"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+eframe.workspace = true
+rfd.workspace = true
+
+[dev-dependencies]
+tempfile = "3.24.0"

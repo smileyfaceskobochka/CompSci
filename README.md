@@ -44,15 +44,16 @@
 
 | Дисциплина | Лабораторные | Результат |
 | --- | --- | --- |
-| [ПЛИС](labs/FPGA) | [lab 1](labs/FPGA/lab1) | — |
+| [ПЛИС](labs/FPGA) | [lab 1](labs/FPGA/lab1), [lab 2](labs/FPGA/lab2), [lab 3](labs/FPGA/lab3) | — |
 | [Архитектура ОС](labs/OSArch) | [lab 1](labs/OSArch/lab1), [lab 2](labs/OSArch/lab2) | — |
-| [CompArch](labs/FundOfCompArch) | [lab 1](labs/FundOfCompArch/lab1) | — |
+| [CompArch](labs/FundOfCompArch) | [lab 1](labs/FundOfCompArch/lab1), [lab 2](labs/FundOfCompArch/lab2) | — |
 
 ## Другие материалы
 
 | Каталог | Что внутри |
 | --- | --- |
 | [Шаблоны оформления](labs/style) | Стиль и шаблон отчёта в Typst |
+| [TODO](TODO.md) | Список задач |
 
 ## Ссылки
 

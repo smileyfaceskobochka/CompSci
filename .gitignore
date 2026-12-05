@@ -133,6 +133,14 @@ labs/AutomataTheory/lab1/code/cmake_install.cmake
 
 # Quartus/ModelSim build outputs
 labs/FPGA/lab1/fpga/output_files/
+labs/FPGA/lab2/fpga/output_files/
+labs/FPGA/lab2/fpga/db/
+labs/FPGA/lab2/fpga/incremental_db/
+labs/FPGA/lab2/fpga/PLLJ_PLLSPE_INFO.txt
 labs/FPGA/work/
 labs/FPGA/transcript
+
+# Local course manuals and large source materials
+labs/FPGA/tasks.pdf
+labs/FundOfCompArch/FOCA/
 

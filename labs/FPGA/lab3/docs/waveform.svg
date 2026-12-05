@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="979" height="507" viewBox="0 0 979 507" font-family="monospace" font-size="13">
+<rect width="979" height="507" fill="white"/>
+<text x="110" y="20" font-size="15" font-weight="bold">ЛР3, вариант 19: временные диаграммы процессорного элемента</text>
+<text x="110" y="36" font-size="11" fill="#555">op=0: X=1,Y=0;  op=1: X=0,Y=1;  op=2/3: X=Y=1</text>
+<line x1="110.0" y1="44" x2="110.0" y2="482" stroke="#eeeeee" stroke-width="1"/>
+<text x="110.0" y="497" fill="#888" text-anchor="middle" font-size="10">0</text>
+<line x1="270.0" y1="44" x2="270.0" y2="482" stroke="#eeeeee" stroke-width="1"/>
+<text x="270.0" y="497" fill="#888" text-anchor="middle" font-size="10">50</text>
+<line x1="430.0" y1="44" x2="430.0" y2="482" stroke="#eeeeee" stroke-width="1"/>
+<text x="430.0" y="497" fill="#888" text-anchor="middle" font-size="10">100</text>
+<line x1="590.0" y1="44" x2="590.0" y2="482" stroke="#eeeeee" stroke-width="1"/>
+<text x="590.0" y="497" fill="#888" text-anchor="middle" font-size="10">150</text>
+<line x1="750.0" y1="44" x2="750.0" y2="482" stroke="#eeeeee" stroke-width="1"/>
+<text x="750.0" y="497" fill="#888" text-anchor="middle" font-size="10">200</text>
+<line x1="910.0" y1="44" x2="910.0" y2="482" stroke="#eeeeee" stroke-width="1"/>
+<text x="910.0" y="497" fill="#888" text-anchor="middle" font-size="10">250</text>
+<line x1="110.0" y1="44" x2="110.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="142.0" y1="44" x2="142.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="174.0" y1="44" x2="174.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="206.0" y1="44" x2="206.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="238.0" y1="44" x2="238.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="270.0" y1="44" x2="270.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="302.0" y1="44" x2="302.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="334.0" y1="44" x2="334.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="366.0" y1="44" x2="366.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="398.0" y1="44" x2="398.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="430.0" y1="44" x2="430.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="462.0" y1="44" x2="462.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="494.0" y1="44" x2="494.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="526.0" y1="44" x2="526.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="558.0" y1="44" x2="558.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="590.0" y1="44" x2="590.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="622.0" y1="44" x2="622.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="654.0" y1="44" x2="654.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="686.0" y1="44" x2="686.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="718.0" y1="44" x2="718.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="750.0" y1="44" x2="750.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="782.0" y1="44" x2="782.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="814.0" y1="44" x2="814.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="846.0" y1="44" x2="846.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="878.0" y1="44" x2="878.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<line x1="910.0" y1="44" x2="910.0" y2="482" stroke="#f6f6f6" stroke-width="1"/>
+<text x="6" y="63.5" fill="#333">start</text>
+<polyline points="225.2,69.0 257.2,69.0 257.2,50.0 321.2,50.0 321.2,69.0 385.2,69.0 385.2,50.0 449.2,50.0 449.2,69.0 513.2,69.0 513.2,50.0 577.2,50.0 577.2,69.0 641.2,69.0 641.2,50.0 705.2,50.0 705.2,69.0 769.2,69.0 769.2,50.0 929.2,50.0" fill="none" stroke="#0b6" stroke-width="2"/>
+<text x="6" y="97.5" fill="#333">op[1:0]</text>
+<line x1="110.0" y1="93.5" x2="385.2" y2="93.5" stroke="#0b6" stroke-width="2"/>
+<text x="247.6" y="88.5" fill="#087" text-anchor="middle" font-size="10">00</text>
+<line x1="107.0" y1="88.5" x2="113.0" y2="98.5" stroke="#0b6" stroke-width="2"/>
+<line x1="385.2" y1="93.5" x2="513.2" y2="93.5" stroke="#0b6" stroke-width="2"/>
+<text x="449.2" y="88.5" fill="#087" text-anchor="middle" font-size="10">01</text>
+<line x1="382.2" y1="88.5" x2="388.2" y2="98.5" stroke="#0b6" stroke-width="2"/>
+<line x1="513.2" y1="93.5" x2="641.2" y2="93.5" stroke="#0b6" stroke-width="2"/>
+<text x="577.2" y="88.5" fill="#087" text-anchor="middle" font-size="10">02</text>
+<line x1="510.2" y1="88.5" x2="516.2" y2="98.5" stroke="#0b6" stroke-width="2"/>
+<line x1="641.2" y1="93.5" x2="769.2" y2="93.5" stroke="#0b6" stroke-width="2"/>
+<text x="705.2" y="88.5" fill="#087" text-anchor="middle" font-size="10">03</text>
+<line x1="638.2" y1="88.5" x2="644.2" y2="98.5" stroke="#0b6" stroke-width="2"/>
+<line x1="769.2" y1="93.5" x2="929.2" y2="93.5" stroke="#0b6" stroke-width="2"/>
+<text x="849.2" y="88.5" fill="#087" text-anchor="middle" font-size="10">00</text>
+<line x1="766.2" y1="88.5" x2="772.2" y2="98.5" stroke="#0b6" stroke-width="2"/>
+<text x="6" y="131.5" fill="#333">A[7:0]</text>
+<line x1="110.0" y1="127.5" x2="257.2" y2="127.5" stroke="#0b6" stroke-width="2"/>
+<text x="183.6" y="122.5" fill="#087" text-anchor="middle" font-size="10">00</text>
+<line x1="107.0" y1="122.5" x2="113.0" y2="132.5" stroke="#0b6" stroke-width="2"/>
+<line x1="257.2" y1="127.5" x2="385.2" y2="127.5" stroke="#0b6" stroke-width="2"/>
+<text x="321.2" y="122.5" fill="#087" text-anchor="middle" font-size="10">A5</text>
+<line x1="254.2" y1="122.5" x2="260.2" y2="132.5" stroke="#0b6" stroke-width="2"/>
+<line x1="385.2" y1="127.5" x2="513.2" y2="127.5" stroke="#0b6" stroke-width="2"/>
+<text x="449.2" y="122.5" fill="#087" text-anchor="middle" font-size="10">00</text>
+<line x1="382.2" y1="122.5" x2="388.2" y2="132.5" stroke="#0b6" stroke-width="2"/>
+<line x1="513.2" y1="127.5" x2="641.2" y2="127.5" stroke="#0b6" stroke-width="2"/>
+<text x="577.2" y="122.5" fill="#087" text-anchor="middle" font-size="10">0F</text>
+<line x1="510.2" y1="122.5" x2="516.2" y2="132.5" stroke="#0b6" stroke-width="2"/>
+<line x1="641.2" y1="127.5" x2="769.2" y2="127.5" stroke="#0b6" stroke-width="2"/>
+<text x="705.2" y="122.5" fill="#087" text-anchor="middle" font-size="10">00</text>
+<line x1="638.2" y1="122.5" x2="644.2" y2="132.5" stroke="#0b6" stroke-width="2"/>
+<line x1="769.2" y1="127.5" x2="929.2" y2="127.5" stroke="#0b6" stroke-width="2"/>
+<text x="849.2" y="122.5" fill="#087" text-anchor="middle" font-size="10">5A</text>
+<line x1="766.2" y1="122.5" x2="772.2" y2="132.5" stroke="#0b6" stroke-width="2"/>
+<text x="6" y="165.5" fill="#333">B[7:0]</text>
+<line x1="110.0" y1="161.5" x2="385.2" y2="161.5" stroke="#0b6" stroke-width="2"/>
+<text x="247.6" y="156.5" fill="#087" text-anchor="middle" font-size="10">00</text>
+<line x1="107.0" y1="156.5" x2="113.0" y2="166.5" stroke="#0b6" stroke-width="2"/>
+<line x1="385.2" y1="161.5" x2="513.2" y2="161.5" stroke="#0b6" stroke-width="2"/>
+<text x="449.2" y="156.5" fill="#087" text-anchor="middle" font-size="10">5A</text>
+<line x1="382.2" y1="156.5" x2="388.2" y2="166.5" stroke="#0b6" stroke-width="2"/>
+<line x1="513.2" y1="161.5" x2="641.2" y2="161.5" stroke="#0b6" stroke-width="2"/>
+<text x="577.2" y="156.5" fill="#087" text-anchor="middle" font-size="10">F0</text>
+<line x1="510.2" y1="156.5" x2="516.2" y2="166.5" stroke="#0b6" stroke-width="2"/>
+<line x1="641.2" y1="161.5" x2="929.2" y2="161.5" stroke="#0b6" stroke-width="2"/>
+<text x="785.2" y="156.5" fill="#087" text-anchor="middle" font-size="10">00</text>
+<line x1="638.2" y1="156.5" x2="644.2" y2="166.5" stroke="#0b6" stroke-width="2"/>
+<text x="6" y="199.5" fill="#333">regA[7:0]</text>
+<line x1="110.0" y1="195.5" x2="289.2" y2="195.5" stroke="#0b6" stroke-width="2"/>
+<text x="199.6" y="190.5" fill="#087" text-anchor="middle" font-size="10">00</text>
+<line x1="107.0" y1="190.5" x2="113.0" y2="200.5" stroke="#0b6" stroke-width="2"/>
+<line x1="289.2" y1="195.5" x2="417.2" y2="195.5" stroke="#0b6" stroke-width="2"/>
+<text x="353.2" y="190.5" fill="#087" text-anchor="middle" font-size="10">A5</text>
+<line x1="286.2" y1="190.5" x2="292.2" y2="200.5" stroke="#0b6" stroke-width="2"/>
+<line x1="417.2" y1="195.5" x2="545.2" y2="195.5" stroke="#0b6" stroke-width="2"/>
+<text x="481.2" y="190.5" fill="#087" text-anchor="middle" font-size="10">00</text>
+<line x1="414.2" y1="190.5" x2="420.2" y2="200.5" stroke="#0b6" stroke-width="2"/>
+<line x1="545.2" y1="195.5" x2="673.2" y2="195.5" stroke="#0b6" stroke-width="2"/>
+<text x="609.2" y="190.5" fill="#087" text-anchor="middle" font-size="10">0F</text>
+<line x1="542.2" y1="190.5" x2="548.2" y2="200.5" stroke="#0b6" stroke-width="2"/>
+<line x1="673.2" y1="195.5" x2="801.2" y2="195.5" stroke="#0b6" stroke-width="2"/>
+<text x="737.2" y="190.5" fill="#087" text-anchor="middle" font-size="10">00</text>
+<line x1="670.2" y1="190.5" x2="676.2" y2="200.5" stroke="#0b6" stroke-width="2"/>
+<line x1="801.2" y1="195.5" x2="929.2" y2="195.5" stroke="#0b6" stroke-width="2"/>
+<text x="865.2" y="190.5" fill="#087" text-anchor="middle" font-size="10">5A</text>
+<line x1="798.2" y1="190.5" x2="804.2" y2="200.5" stroke="#0b6" stroke-width="2"/>
+<text x="6" y="233.5" fill="#333">regB[7:0]</text>
+<line x1="110.0" y1="229.5" x2="417.2" y2="229.5" stroke="#0b6" stroke-width="2"/>
+<text x="263.6" y="224.5" fill="#087" text-anchor="middle" font-size="10">00</text>
+<line x1="107.0" y1="224.5" x2="113.0" y2="234.5" stroke="#0b6" stroke-width="2"/>
+<line x1="417.2" y1="229.5" x2="545.2" y2="229.5" stroke="#0b6" stroke-width="2"/>
+<text x="481.2" y="224.5" fill="#087" text-anchor="middle" font-size="10">5A</text>
+<line x1="414.2" y1="224.5" x2="420.2" y2="234.5" stroke="#0b6" stroke-width="2"/>
+<line x1="545.2" y1="229.5" x2="673.2" y2="229.5" stroke="#0b6" stroke-width="2"/>
+<text x="609.2" y="224.5" fill="#087" text-anchor="middle" font-size="10">F0</text>
+<line x1="542.2" y1="224.5" x2="548.2" y2="234.5" stroke="#0b6" stroke-width="2"/>
+<line x1="673.2" y1="229.5" x2="929.2" y2="229.5" stroke="#0b6" stroke-width="2"/>
+<text x="801.2" y="224.5" fill="#087" text-anchor="middle" font-size="10">00</text>
+<line x1="670.2" y1="224.5" x2="676.2" y2="234.5" stroke="#0b6" stroke-width="2"/>
+<text x="6" y="267.5" fill="#333">regX[7:0]</text>
+<line x1="110.0" y1="263.5" x2="321.2" y2="263.5" stroke="#0b6" stroke-width="2"/>
+<text x="215.6" y="258.5" fill="#087" text-anchor="middle" font-size="10">00</text>
+<line x1="107.0" y1="258.5" x2="113.0" y2="268.5" stroke="#0b6" stroke-width="2"/>
+<line x1="321.2" y1="263.5" x2="449.2" y2="263.5" stroke="#0b6" stroke-width="2"/>
+<text x="385.2" y="258.5" fill="#087" text-anchor="middle" font-size="10">A5</text>
+<line x1="318.2" y1="258.5" x2="324.2" y2="268.5" stroke="#0b6" stroke-width="2"/>
+<line x1="449.2" y1="263.5" x2="577.2" y2="263.5" stroke="#0b6" stroke-width="2"/>
+<text x="513.2" y="258.5" fill="#087" text-anchor="middle" font-size="10">00</text>
+<line x1="446.2" y1="258.5" x2="452.2" y2="268.5" stroke="#0b6" stroke-width="2"/>
+<line x1="577.2" y1="263.5" x2="833.2" y2="263.5" stroke="#0b6" stroke-width="2"/>
+<text x="705.2" y="258.5" fill="#087" text-anchor="middle" font-size="10">FF</text>
+<line x1="574.2" y1="258.5" x2="580.2" y2="268.5" stroke="#0b6" stroke-width="2"/>
+<line x1="833.2" y1="263.5" x2="929.2" y2="263.5" stroke="#0b6" stroke-width="2"/>
+<text x="881.2" y="258.5" fill="#087" text-anchor="middle" font-size="10">5A</text>
+<line x1="830.2" y1="258.5" x2="836.2" y2="268.5" stroke="#0b6" stroke-width="2"/>
+<text x="6" y="301.5" fill="#333">regY[7:0]</text>
+<line x1="110.0" y1="297.5" x2="449.2" y2="297.5" stroke="#0b6" stroke-width="2"/>
+<text x="279.6" y="292.5" fill="#087" text-anchor="middle" font-size="10">00</text>
+<line x1="107.0" y1="292.5" x2="113.0" y2="302.5" stroke="#0b6" stroke-width="2"/>
+<line x1="449.2" y1="297.5" x2="833.2" y2="297.5" stroke="#0b6" stroke-width="2"/>
+<text x="641.2" y="292.5" fill="#087" text-anchor="middle" font-size="10">FF</text>
+<line x1="446.2" y1="292.5" x2="452.2" y2="302.5" stroke="#0b6" stroke-width="2"/>
+<line x1="833.2" y1="297.5" x2="929.2" y2="297.5" stroke="#0b6" stroke-width="2"/>
+<text x="881.2" y="292.5" fill="#087" text-anchor="middle" font-size="10">00</text>
+<line x1="830.2" y1="292.5" x2="836.2" y2="302.5" stroke="#0b6" stroke-width="2"/>
+<text x="6" y="335.5" fill="#333">ZF</text>
+<polyline points="225.2,322.0 321.2,322.0 321.2,341.0 449.2,341.0 449.2,322.0 577.2,322.0 577.2,341.0 929.2,341.0" fill="none" stroke="#0b6" stroke-width="2"/>
+<text x="6" y="369.5" fill="#333">CF</text>
+<polyline points="225.2,375.0 321.2,375.0 321.2,356.0 449.2,356.0 449.2,375.0 577.2,375.0 577.2,356.0 833.2,356.0 833.2,375.0 929.2,375.0" fill="none" stroke="#0b6" stroke-width="2"/>
+<text x="6" y="403.5" fill="#333">busy</text>
+<polyline points="225.2,409.0 257.2,409.0 257.2,390.0 353.2,390.0 353.2,409.0 385.2,409.0 385.2,390.0 481.2,390.0 481.2,409.0 513.2,409.0 513.2,390.0 609.2,390.0 609.2,409.0 641.2,409.0 641.2,390.0 737.2,390.0 737.2,409.0 769.2,409.0 769.2,390.0 865.2,390.0 865.2,409.0 929.2,409.0" fill="none" stroke="#0b6" stroke-width="2"/>
+<text x="6" y="437.5" fill="#333">done</text>
+<polyline points="225.2,443.0 321.2,443.0 321.2,424.0 353.2,424.0 353.2,443.0 449.2,443.0 449.2,424.0 481.2,424.0 481.2,443.0 577.2,443.0 577.2,424.0 609.2,424.0 609.2,443.0 705.2,443.0 705.2,424.0 737.2,424.0 737.2,443.0 833.2,443.0 833.2,424.0 865.2,424.0 865.2,443.0 929.2,443.0" fill="none" stroke="#0b6" stroke-width="2"/>
+<line x1="110" y1="44" x2="110" y2="482" stroke="#999" stroke-width="1"/>
+<text x="104" y="497" fill="#888" font-size="10" text-anchor="end">ns</text>
+</svg>

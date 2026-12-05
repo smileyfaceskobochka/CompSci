@@ -1,0 +1,60 @@
+# -----------------------------------------------------------------------------
+# Lab 1 (LR-1), variant 4 - pin assignments
+# Source of truth: the course "Заготовка для проектирования ПЛИС" project
+# (assignments.qsf shipped with the manual), cross-checked against the board
+# description of the "Первый цикл лабораторных работ ПЛИС" manual.
+#
+# NOTE: led[1] is PIN_60, not PIN_50 - PIN_50 is usb_d[4] of the FT245R.
+# The earlier switch/LED test wrongly drove PIN_50 as LED1, which is why
+# "LED1 did not respond" on the board.
+# -----------------------------------------------------------------------------
+
+# --- clock and bridge mode -------------------------------------------------
+set_location_assignment PIN_22 -to clk_25mhz
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to clk_25mhz
+set_location_assignment PIN_23 -to mode_usb_n
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to mode_usb_n
+
+# --- FT245R interface ------------------------------------------------------
+set_location_assignment PIN_38 -to usb_d[0]
+set_location_assignment PIN_32 -to usb_d[1]
+set_location_assignment PIN_33 -to usb_d[2]
+set_location_assignment PIN_44 -to usb_d[3]
+set_location_assignment PIN_50 -to usb_d[4]
+set_location_assignment PIN_30 -to usb_d[5]
+set_location_assignment PIN_28 -to usb_d[6]
+set_location_assignment PIN_31 -to usb_d[7]
+set_location_assignment PIN_43 -to usb_rdn
+set_location_assignment PIN_39 -to usb_rxfn
+set_location_assignment PIN_98 -to usb_wr
+set_location_assignment PIN_42 -to usb_txen
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to usb_d[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to usb_d[1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to usb_d[2]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to usb_d[3]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to usb_d[4]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to usb_d[5]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to usb_d[6]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to usb_d[7]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to usb_rdn
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to usb_rxfn
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to usb_wr
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to usb_txen
+
+# --- LEDs (active-low) -----------------------------------------------------
+set_location_assignment PIN_64 -to led[0]
+set_location_assignment PIN_60 -to led[1]
+set_location_assignment PIN_59 -to led[2]
+set_location_assignment PIN_58 -to led[3]
+set_location_assignment PIN_55 -to led[4]
+set_location_assignment PIN_54 -to led[5]
+set_location_assignment PIN_53 -to led[6]
+set_location_assignment PIN_52 -to led[7]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[2]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[3]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[4]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[5]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[6]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[7]

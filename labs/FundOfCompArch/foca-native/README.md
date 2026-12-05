@@ -7,7 +7,7 @@ from `../FOCA`:
 |---|---|---|---|
 | `crates/muu` | `УУ/muu.exe` | `.muu` | **full parity target — implemented** |
 | `crates/mou` | `ОУ/mou.exe` | `.mou` | **implemented** |
-| `crates/mpr` | `ВУ/mpr.exe` | `.mpr` | scaffold, depends on both |
+| `crates/mpr` | `ВУ/mpr.exe` | `.mpr` | **editor implemented; 16-bit model pending** |
 
 ## Packages
 

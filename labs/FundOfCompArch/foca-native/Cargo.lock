@@ -721,7 +721,10 @@ dependencies = [
 name = "foca-mpr"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "eframe",
+ "rfd",
+ "tempfile",
 ]
 
 [[package]]

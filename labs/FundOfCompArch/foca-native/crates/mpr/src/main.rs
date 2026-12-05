@@ -1,20 +1,15 @@
-use eframe::egui;
-
-struct Scaffold;
-
-impl eframe::App for Scaffold {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.heading("Имитатор микропрограммируемого микропроцессора");
-            ui.label("Каркас проекта. Зависит от foca-muu и foca-mou.");
-        });
-    }
-}
-
 fn main() -> eframe::Result<()> {
+    let initial = std::env::args().nth(1).map(std::path::PathBuf::from);
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1100.0, 750.0]),
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_app_id("foca-mpr")
+            .with_inner_size([1000.0, 700.0])
+            .with_min_inner_size([820.0, 560.0]),
         ..Default::default()
     };
-    eframe::run_native("foca-mpr", options, Box::new(|_cc| Ok(Box::new(Scaffold))))
+    eframe::run_native(
+        "Имитатор микропрограммируемого микропроцессора",
+        options,
+        Box::new(move |cc| Ok(Box::new(foca_mpr::ui::MprApp::new(cc, initial)))),
+    )
 }

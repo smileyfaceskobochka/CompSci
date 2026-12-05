@@ -6,7 +6,7 @@ from `../FOCA`:
 | Project | Original | Format | Status |
 |---|---|---|---|
 | `crates/muu` | `УУ/muu.exe` | `.muu` | **full parity target — implemented** |
-| `crates/mou` | `ОУ/mou.exe` | `.mou` | scaffold, next |
+| `crates/mou` | `ОУ/mou.exe` | `.mou` | **implemented** |
 | `crates/mpr` | `ВУ/mpr.exe` | `.mpr` | scaffold, depends on both |
 
 ## Packages

@@ -35,6 +35,21 @@
 - `.muu` comments are now a fixed 64-entry vector stored after the table and
   terminated by `0x01`, matching `sub_472664`/`sub_4726BC`/`sub_47270C`.
 
+### OU core and UI
+
+- Recovered the complete `mou.exe` model from `Model` (0x480E88): operand
+  sources, ALU ops 0..7, shifter modes 0..7 with `SC1-0` variants, bus-Y
+  timing, the `R[B]`/`Q` write-back switch, and the `C8/OVR/F7/Z` flags.
+- Recovered the `.mou` trailer from `SaveAll` (0x47FB3C): comments + `0x01`,
+  then 16 register value lines and 16 `Modified` bits. Native keeps
+  uninitialised registers as empty lines so the file stays byte-compatible.
+- Implemented `crates/mou/src/format.rs`, `sim.rs` and `ui.rs`; the sample
+  `Деление.mou` now reproduces its comments (`R0=7`, `Q=6`, `R0=1`, `R8=1`,
+  `R9=0xFF`).
+- The UI follows the DFM: 5×3 toolbar block, two 480 px header rows, 64-row
+  table (one current row in run mode), comment/`pHelp` rows and the
+  «До/После» columns with 16 registers, D/Y/PQ buses and shift/flags.
+
 ## 2026-12-05
 
 ### Reverse engineering baseline
@@ -74,7 +89,7 @@ rendering, not a pixel-identical Delphi clone.
 Modern UX layer: undo/redo (100 snapshots), keyboard shortcuts, dirty-title,
 close confirmation, toast notifications, context menu, running indicator,
 resizable window and min size. See `docs/ux.md`.
-- `foca-mou` and `foca-mpr` are scaffolds (UI shell only) until their turn.
+- `foca-mpr` is a scaffold (UI shell only) until its turn.
 
 ### `foca-muu` implemented
 

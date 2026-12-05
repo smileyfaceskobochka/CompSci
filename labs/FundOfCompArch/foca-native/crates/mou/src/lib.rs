@@ -1,6 +1,13 @@
-//! Placeholder library for the operational-device simulator.
+//! Operational-unit simulator (`mou.exe`).
 //!
-//! Full parity is planned after `foca-muu`. The crate exists now so the
-//! workspace and the MPR crate can depend on it.
+//! `format` holds the `.mou` text-file model, `sim` the deterministic ALU /
+//! register / shifter model, and `ui` the egui front-end.
+
+pub mod format;
+pub mod sim;
+pub mod ui;
+
+pub use format::{MouCommand, MouProgram};
+pub use sim::{MouFlags, MouMachine, ShiftSignals, Snapshot, TraceEntry};
 
 pub const NAME: &str = "Имитатор операционного устройства";

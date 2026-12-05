@@ -1,20 +1,14 @@
-use eframe::egui;
-
-struct Scaffold;
-
-impl eframe::App for Scaffold {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.heading("Имитатор операционного устройства");
-            ui.label("Каркас проекта. Полный паритет будет реализован после foca-muu.");
-        });
-    }
-}
-
 fn main() -> eframe::Result<()> {
+    let initial = std::env::args().nth(1).map(std::path::PathBuf::from);
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([900.0, 600.0]),
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_inner_size([720.0, 560.0])
+            .with_min_inner_size([640.0, 500.0]),
         ..Default::default()
     };
-    eframe::run_native("foca-mou", options, Box::new(|_cc| Ok(Box::new(Scaffold))))
+    eframe::run_native(
+        "Имитатор операционного устройства",
+        options,
+        Box::new(move |cc| Ok(Box::new(foca_mou::ui::MouApp::new(cc, initial)))),
+    )
 }

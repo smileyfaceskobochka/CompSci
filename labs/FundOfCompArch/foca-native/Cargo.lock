@@ -711,7 +711,10 @@ dependencies = [
 name = "foca-mou"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "eframe",
+ "rfd",
+ "tempfile",
 ]
 
 [[package]]

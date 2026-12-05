@@ -3,9 +3,11 @@
 use std::time::{Duration, Instant};
 
 use eframe::egui;
-use egui::{Align, Color32, FontData, FontDefinitions, FontFamily, RichText};
+use egui::{Color32, FontData, FontDefinitions, FontFamily, RichText};
 
-use crate::format::{MuuCommand, MuuProgram, ROWS, mnemonic, mnemonic_description};
+use crate::format::{
+    MuuCommand, MuuProgram, ROWS, STACK_LIMIT, format_row, mnemonic, mnemonic_description,
+};
 
 // Google Material Design Icons (Apache-2.0), codepoints from
 // `assets/MaterialIcons-Regular.codepoints`.
@@ -18,9 +20,43 @@ const ICON_CLEAR: char = '\u{e14c}';
 const ICON_PLAY: char = '\u{e037}';
 const ICON_PAUSE: char = '\u{e034}';
 const ICON_STEP: char = '\u{e044}';
+const ICON_STEP_NO: char = '\u{e042}';
 const ICON_RESET: char = '\u{f053}';
-const ICON_BREAKPOINT: char = '\u{e39e}';
+const ICON_BREAKPOINT: char = '\u{e153}';
 use crate::sim::MuuMachine;
+
+// Geometry recovered from `uu_TFORMPERFORATOR000002.dfm`. The native window is
+// resizable, so these are fixed logical widths (as in the original form).
+const TABLE_W: f32 = 489.0;
+const ROW_H: f32 = 19.0;
+const HEADER_H: f32 = 18.0;
+const COL_W: [f32; 13] = [
+    30.0, 80.0, 55.0, 45.0, 20.0, 40.0, 25.0, 45.0, 35.0, 20.0, 25.0, 35.0, 34.0,
+];
+const GROUP_W: [f32; 6] = [30.0, 80.0, 55.0, 105.0, 105.0, 114.0];
+const GROUP_T: [&str; 6] = [
+    "№",
+    "Шина данных",
+    "Код МИ",
+    "Упр. признаками",
+    "Упр. сигналы",
+    "Признаки",
+];
+const FIELD_T: [&str; 13] = [
+    "МК", "D11 - D0", "I3 - I0", "A1 A0", "U", "^CCE", "C0", "^RLD", "^OE", "Z", "F3", "OVR", "C4",
+];
+
+const HEADER_BG: Color32 = Color32::from_rgb(238, 238, 238);
+const HEADER_LINE: Color32 = Color32::from_rgb(196, 196, 196);
+const HEADER_FG: Color32 = Color32::from_rgb(45, 45, 45);
+const STRIPE_BG: Color32 = Color32::from_rgb(247, 248, 250);
+const SELECTED_BG: Color32 = Color32::from_rgb(213, 232, 252);
+const CURRENT_BG: Color32 = Color32::from_rgb(255, 244, 206);
+const HELP_BG: Color32 = Color32::from_rgb(245, 246, 248);
+const PANEL_BG: Color32 = Color32::from_rgb(250, 250, 250);
+const VALUE_BG: Color32 = Color32::from_rgb(236, 239, 241);
+const ROW_FG: Color32 = Color32::from_rgb(35, 35, 35);
+const DIM_FG: Color32 = Color32::from_rgb(150, 150, 150);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
@@ -664,454 +700,357 @@ impl MuuApp {
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            if tool_button(
-                ui,
-                ICON_OPEN,
-                Color32::from_rgb(40, 90, 180),
-                "Открыть файл",
-            )
-            .clicked()
-            {
-                self.open();
-            }
-            if tool_button(ui, ICON_SAVE, Color32::from_rgb(40, 90, 180), "Сохранить").clicked()
-            {
-                self.save(false);
-            }
-            ui.separator();
-            if tool_button(ui, ICON_COPY, Color32::from_rgb(40, 120, 80), "Копировать").clicked()
-            {
-                self.copy();
-            }
-            if tool_button(ui, ICON_PASTE, Color32::from_rgb(40, 120, 80), "Вставить").clicked()
-            {
-                self.paste();
-            }
-            if tool_button(ui, ICON_CUT, Color32::from_rgb(180, 60, 40), "Вырезать").clicked()
-            {
-                self.cut();
-            }
-            if tool_button(ui, ICON_CLEAR, Color32::from_rgb(120, 80, 40), "Очистить").clicked()
-            {
-                self.clear();
-            }
-            ui.separator();
-            if tool_button(
-                ui,
-                ICON_PLAY,
-                Color32::from_rgb(0, 140, 0),
-                "Выполнить микропрограмму",
-            )
-            .clicked()
-            {
-                self.running = true;
-                self.last_tick = Instant::now();
-            }
-            if tool_button(
-                ui,
-                ICON_PAUSE,
-                Color32::from_rgb(180, 140, 0),
-                "Остановить выполнение",
-            )
-            .clicked()
-            {
-                self.running = false;
-            }
-            if tool_button(
-                ui,
-                ICON_STEP,
-                Color32::from_rgb(0, 120, 0),
-                "Выполнить микрокоманду",
-            )
-            .clicked()
-            {
-                self.step();
-            }
-            if tool_button(
-                ui,
-                ICON_STEP,
-                Color32::from_rgb(0, 100, 0),
-                "Выполнить без перехода",
-            )
-            .clicked()
-            {
-                self.step_without_transition();
-            }
-            if tool_button(ui, ICON_RESET, Color32::from_rgb(30, 80, 180), "Сброс УУ").clicked()
-            {
-                self.reset();
-            }
-            if tool_button(
-                ui,
-                ICON_BREAKPOINT,
-                Color32::from_rgb(220, 0, 0),
-                "Точка останова",
-            )
-            .clicked()
-            {
-                self.toggle_breakpoint();
-            }
-        });
-    }
-
-    fn run_view(&mut self, ui: &mut egui::Ui) {
-        let current = self.machine.current();
-        ui.horizontal(|ui| {
-            if let Some(cmd) = current {
-                ui.label(RichText::new(format!("МК {:02o}:", self.machine.pc)).strong());
-                ui.label(RichText::new(cmd.mnemonic()).strong());
-                ui.label(mnemonic_description(cmd.i));
-            } else {
-                ui.colored_label(
-                    Color32::LIGHT_RED,
-                    format!("МК {:02o}: не задана", self.machine.pc),
-                );
-            }
-        });
-        self.command_list(ui);
-
-        if let Some(entry) = self.machine.trace.last() {
-            ui.label(format!(
-                "Выполненная МК: {:02o}  {}  D={:04o}  →  {:03X}",
-                entry.pc,
-                entry.command.map(|c| c.mnemonic()).unwrap_or("—"),
-                entry.command.map(|c| c.d).unwrap_or(0),
-                entry.next_pc
-            ));
-        } else {
-            ui.label("Выполненная МК: —");
-        }
-
-        ui.separator();
-        let before = self.machine.before.clone();
-        let after = self.machine.after.clone();
-        ui.columns(2, |cols| {
-            state_column(
-                &mut cols[0],
-                "Состояние регистров и шин УУ до выполнения микрокоманды",
-                "До выполнения микрокоманды",
-                &before,
-            );
-            state_column(
-                &mut cols[1],
-                "Состояние регистров и шин УУ после выполнения микрокоманды",
-                "После выполнения микрокоманды",
-                &after,
-            );
-        });
-        ui.separator();
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Признаки (вход):");
-            ui.checkbox(&mut self.machine.flags.z, "Z");
-            ui.checkbox(&mut self.machine.flags.f3, "F3");
-            ui.checkbox(&mut self.machine.flags.ovr, "OVR");
-            ui.checkbox(&mut self.machine.flags.c4, "C4");
-            ui.separator();
-            ui.label(format!("РСМК: {:03X}", self.machine.pc));
-            ui.label(format!("РА/СЦ: {:03X}", self.machine.ra_sc));
-            ui.label(format!("Шина Y: {:03X}", self.machine.y));
-        });
-    }
-    fn command_list(&mut self, ui: &mut egui::Ui) {
-        let total_width = (ui.available_width() - 14.0).max(600.0);
-        let weights = [
-            0.070, 0.100, 0.180, 0.080, 0.055, 0.060, 0.050, 0.060, 0.050, 0.045, 0.050, 0.060,
-            0.050,
-        ];
-        let widths: Vec<f32> = weights.iter().map(|w| w * total_width).collect();
-        ui.horizontal(|ui| {
-            for (i, h) in [
-                "№", "D11-D0", "I3-I0", "A1A0", "U", "CCE", "C0", "RLD", "OE", "Z", "F3", "OVR",
-                "C4",
-            ]
-            .iter()
-            .enumerate()
-            {
-                ui.add_sized(
-                    [widths[i], 17.0],
-                    egui::Label::new(RichText::new(*h).strong().size(11.5)),
-                );
-            }
-        });
-        egui::ScrollArea::both()
-            .id_salt("muu_command_list")
-            .max_height(125.0)
-            .auto_shrink([false, false])
+        // Same order as the original 3×5 speed-button block: file/edit row,
+        // save/edit row, then breakpoint/reset on the third row.
+        ui.spacing_mut().button_padding = egui::vec2(2.0, 2.0);
+        egui::Grid::new("muu_toolbar")
+            .spacing([0.0, 2.0])
+            .min_col_width(25.0)
+            .max_col_width(25.0)
             .show(ui, |ui| {
-                for addr in 0..ROWS {
-                    let command = self.machine.program.commands[addr];
-                    let is_current = self.machine.pc as usize == addr;
-                    let is_break = self.machine.breakpoints.contains(&(addr as u16));
-                    let fill = if is_current {
-                        Color32::from_rgb(0, 120, 215)
-                    } else if addr % 2 == 0 {
-                        Color32::from_rgb(245, 247, 250)
-                    } else {
-                        Color32::TRANSPARENT
-                    };
-                    let fg = if is_current {
-                        Color32::WHITE
-                    } else {
-                        Color32::from_rgb(40, 40, 40)
-                    };
-                    let row = egui::Frame::new()
-                        .fill(fill)
-                        .inner_margin(egui::Margin::symmetric(1, 0))
-                        .show(ui, |ui| {
-                            ui.set_min_width(total_width);
-                            ui.horizontal(|ui| {
-                                let marker = if is_break { "●" } else { " " };
-                                ui.add_sized(
-                                    [widths[0], 17.0],
-                                    egui::Label::new(
-                                        RichText::new(format!("{marker}{addr:02o}:"))
-                                            .monospace()
-                                            .size(12.0)
-                                            .color(fg),
-                                    ),
-                                );
-                                let cell = |ui: &mut egui::Ui, idx: usize, text: String| {
-                                    ui.add_sized(
-                                        [widths[idx], 17.0],
-                                        egui::Label::new(
-                                            RichText::new(text).monospace().size(12.0).color(fg),
-                                        ),
-                                    );
-                                };
-                                match command {
-                                    Some(c) => {
-                                        cell(ui, 1, format!("{:04o}", c.d));
-                                        cell(ui, 2, format!("{:04b} {}", c.i, c.mnemonic()));
-                                        cell(ui, 3, format!("{:02b}", c.a));
-                                        cell(ui, 4, (c.u as u8).to_string());
-                                        cell(ui, 5, (c.cce as u8).to_string());
-                                        cell(ui, 6, (c.c0 as u8).to_string());
-                                        cell(ui, 7, (c.rld as u8).to_string());
-                                        cell(ui, 8, (c.oe as u8).to_string());
-                                        cell(ui, 9, (c.flags.z as u8).to_string());
-                                        cell(ui, 10, (c.flags.f3 as u8).to_string());
-                                        cell(ui, 11, (c.flags.ovr as u8).to_string());
-                                        cell(ui, 12, (c.flags.c4 as u8).to_string());
-                                    }
-                                    None => {
-                                        for idx in 1..13 {
-                                            let dots = match idx {
-                                                1 => "....",
-                                                2 => "....",
-                                                3 => "..",
-                                                _ => ".",
-                                            };
-                                            cell(ui, idx, dots.to_string());
-                                        }
-                                    }
-                                }
-                            });
-                        })
-                        .response
-                        .interact(egui::Sense::click());
-                    if row.clicked() {
-                        self.selected = addr;
-                    }
-                    if row.double_clicked() {
-                        self.selected = addr;
-                        self.mode = Mode::Edit;
-                    }
-                    row.context_menu(|ui| {
-                        self.selected = addr;
-                        if ui.button("Сделать текущей").clicked() {
-                            self.machine.pc = addr as u16;
-                            self.scroll_to_current = true;
-                            ui.close();
-                        }
-                        if ui.button("Копировать").clicked() {
-                            self.copy();
-                            ui.close();
-                        }
-                        if ui.button("Вставить").clicked() {
-                            self.paste();
-                            ui.close();
-                        }
-                        if ui.button("Очистить").clicked() {
-                            self.clear();
-                            ui.close();
-                        }
-                        if ui.button("Точка останова").clicked() {
-                            self.toggle_breakpoint();
-                            ui.close();
-                        }
-                    });
-                    if is_current && self.scroll_to_current {
-                        row.scroll_to_me(Some(egui::Align::Center));
-                    }
+                if tool_button(ui, ICON_OPEN, BLUE, "Открыть файл с микропрограммой\nЧтение микропрограммы из файла в окно редактирования", true).clicked() {
+                    self.open();
                 }
+                if tool_button(ui, ICON_COPY, GREEN, "Копировать в буфер\nКопировать выделенную часть микропрограммы в буфер", true).clicked() {
+                    self.copy();
+                }
+                if tool_button(ui, ICON_PASTE, GREEN, "Вставить из буфера\nВставка части микропрограммы из буфера в текущую позицию", true).clicked() {
+                    self.paste();
+                }
+                if tool_button(ui, ICON_PLAY, EXEC, "Выполнить микропрограмму", self.mode == Mode::Run).clicked() {
+                    self.running = true;
+                    self.last_tick = Instant::now();
+                }
+                if tool_button(ui, ICON_PAUSE, STOP, "Остановить выполнение микропрограммы", self.mode == Mode::Run).clicked() {
+                    self.running = false;
+                }
+                ui.end_row();
+
+                if tool_button(ui, ICON_SAVE, BLUE, "Сохранить микропрограмму\nЗаписать микропрограмму из окна редактирования в файл", true).clicked() {
+                    self.save(false);
+                }
+                if tool_button(ui, ICON_CUT, RED, "Вырезать в буфер\nВырезать выделенную часть микропрограммы в буфер", true).clicked() {
+                    self.cut();
+                }
+                if tool_button(ui, ICON_CLEAR, RED, "Очистить выделенное\nОбнулить выделенную часть микропрограммы", true).clicked() {
+                    self.clear();
+                }
+                if tool_button(ui, ICON_STEP, EXEC, "Выполнить микрокоманду\nВыполнить микрокоманду с автоматическим переходом к следующей", self.mode == Mode::Run).clicked() {
+                    self.step();
+                }
+                if tool_button(ui, ICON_STEP_NO, EXEC, "Выполнить микрокоманду без перехода к следующей\nВыполнить микрокоманду без автоматического перехода к следующей", self.mode == Mode::Run).clicked() {
+                    self.step_without_transition();
+                }
+                ui.end_row();
+
+                ui.allocate_space(egui::vec2(25.0, 25.0));
+                ui.allocate_space(egui::vec2(25.0, 25.0));
+                ui.allocate_space(egui::vec2(25.0, 25.0));
+                if tool_button(ui, ICON_BREAKPOINT, STOP, "Точка останова\nПоставить точку останова в текущей позиции", true).clicked() {
+                    self.toggle_breakpoint();
+                }
+                if tool_button(ui, ICON_RESET, AMBER, "Сброс\nСброс", self.mode == Mode::Run).clicked() {
+                    self.reset();
+                }
+                ui.end_row();
             });
+    }
+
+    fn headers(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            for (width, title) in GROUP_W.iter().zip(GROUP_T) {
+                header_cell(ui, *width, title, true);
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            for (index, (width, title)) in COL_W.iter().zip(FIELD_T).enumerate() {
+                header_cell(ui, *width, title, false).on_hover_text(field_hint(index));
+            }
+        });
+    }
+
+    fn table(&mut self, ui: &mut egui::Ui, height: f32) {
+        // Input mode: the whole 64-row table. Execution mode: the original
+        // MKMemo is squeezed to a single visible line (`MKMemo1.Height` = 25),
+        // so show just the microcommand that is about to run.
+        if self.mode == Mode::Edit {
+            egui::ScrollArea::vertical()
+                .id_salt("muu_table")
+                .max_height(height)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_width(TABLE_W);
+                    for addr in 0..ROWS {
+                        self.table_row(ui, addr, true);
+                    }
+                });
+        } else {
+            let addr = self.machine.pc as usize;
+            ui.scope(|ui| {
+                ui.set_width(TABLE_W);
+                self.table_row(ui, addr, false);
+            });
+        }
         self.scroll_to_current = false;
     }
 
-    fn editor(&mut self, ui: &mut egui::Ui) {
-        let edit = self.mode == Mode::Edit;
-        ui.add_enabled_ui(edit, |ui| {
-            egui::ScrollArea::vertical()
-                .max_height(390.0)
-                .show(ui, |ui| {
-                    egui::Grid::new("muu_editor")
-                        .striped(true)
-                        .min_col_width(24.0)
-                        .show(ui, |ui| {
-                            for h in [
-                                "№",
-                                "D",
-                                "МИ",
-                                "A",
-                                "U",
-                                "CCE",
-                                "C0",
-                                "RLD",
-                                "OE",
-                                "Z",
-                                "F3",
-                                "OVR",
-                                "C4",
-                                "Мнемоника",
-                            ] {
-                                ui.label(RichText::new(h).strong());
-                            }
-                            ui.end_row();
+    fn table_row(&mut self, ui: &mut egui::Ui, addr: usize, editable: bool) {
+        let command = self.machine.program.commands[addr];
+        let is_current = self.machine.pc as usize == addr;
+        let is_selected = self.selected == addr;
+        let is_break = self.machine.breakpoints.contains(&(addr as u16));
+        let fill = if is_selected {
+            SELECTED_BG
+        } else if is_current {
+            CURRENT_BG
+        } else if addr.is_multiple_of(2) {
+            STRIPE_BG
+        } else {
+            Color32::TRANSPARENT
+        };
 
-                            for addr in 0..ROWS {
-                                let is_current = self.machine.pc as usize == addr;
-                                let is_selected = self.selected == addr;
-                                let is_break = self.machine.breakpoints.contains(&(addr as u16));
-                                let addr_text = format!(
-                                    "{}{:02o}{}",
-                                    if is_break { "●" } else { " " },
-                                    addr,
-                                    if is_current { '▶' } else { ' ' }
+        let response = egui::Frame::new()
+            .fill(fill)
+            .inner_margin(egui::Margin::symmetric(0, 0))
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                ui.horizontal(|ui| {
+                    // Address cell: click selects, double click toggles a
+                    // breakpoint (the original toolbar button still works).
+                    let marker = if is_break {
+                        "●"
+                    } else if is_current {
+                        "▶"
+                    } else {
+                        " "
+                    };
+                    let address = format!("{marker}{addr:02o}");
+                    let (rect, address_response) =
+                        ui.allocate_exact_size(egui::vec2(COL_W[0], ROW_H), egui::Sense::click());
+                    ui.painter().text(
+                        rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        address,
+                        egui::FontId::monospace(12.0),
+                        if is_break {
+                            Color32::from_rgb(180, 0, 0)
+                        } else {
+                            ROW_FG
+                        },
+                    );
+                    if address_response.clicked() {
+                        self.selected = addr;
+                    }
+                    if address_response.double_clicked() {
+                        self.selected = addr;
+                        self.toggle_breakpoint();
+                    }
+
+                    match command {
+                        Some(mut cmd) => {
+                            if editable {
+                                let changed = edit_cells(ui, &mut cmd);
+                                if changed {
+                                    self.machine.program.commands[addr] = Some(cmd);
+                                    self.machine.program.dirty = true;
+                                }
+                            } else {
+                                read_cells(ui, cmd);
+                            }
+                        }
+                        None => {
+                            for width in &COL_W[1..12] {
+                                cell_text(ui, *width, ".", DIM_FG);
+                            }
+                            if editable {
+                                let response = ui.add_sized(
+                                    [COL_W[12], ROW_H],
+                                    egui::Button::new("+").frame(false),
                                 );
-                                let response = ui.selectable_label(is_selected, addr_text);
-                                if response.clicked() {
+                                if response
+                                    .on_hover_text("Создать микрокоманду в этой строке")
+                                    .clicked()
+                                {
+                                    self.machine.program.commands[addr] =
+                                        Some(MuuCommand::default());
+                                    self.machine.program.dirty = true;
                                     self.selected = addr;
                                 }
-                                if response.double_clicked() {
-                                    self.selected = addr;
-                                    self.toggle_breakpoint();
-                                }
-                                response.context_menu(|ui| {
-                                    self.selected = addr;
-                                    if ui.button("Сделать текущей").clicked() {
-                                        self.machine.pc = addr as u16;
-                                        self.mode = Mode::Run;
-                                        ui.close();
-                                    }
-                                    if ui.button("Копировать").clicked() {
-                                        self.copy();
-                                        ui.close();
-                                    }
-                                    if ui.button("Вставить").clicked() {
-                                        self.paste();
-                                        ui.close();
-                                    }
-                                    if ui.button("Очистить").clicked() {
-                                        self.clear();
-                                        ui.close();
-                                    }
-                                    if ui.button("Точка останова").clicked() {
-                                        self.toggle_breakpoint();
-                                        ui.close();
-                                    }
-                                    ui.separator();
-                                    if ui.button("Удалить строку").clicked() {
-                                        self.delete();
-                                        ui.close();
-                                    }
-                                });
-
-                                let command = self.machine.program.commands[addr];
-                                match command {
-                                    Some(mut cmd) => {
-                                        let changed = self.command_row(ui, addr, &mut cmd);
-                                        if changed {
-                                            self.machine.program.commands[addr] = Some(cmd);
-                                            self.machine.program.dirty = true;
-                                        }
-                                    }
-                                    None => {
-                                        ui.label("—");
-                                        for _ in 0..12 {
-                                            ui.label("");
-                                        }
-                                        if edit && ui.button("Создать").clicked() {
-                                            self.machine.program.commands[addr] =
-                                                Some(MuuCommand::default());
-                                            self.machine.program.dirty = true;
-                                        }
-                                    }
-                                }
-                                ui.end_row();
+                            } else {
+                                cell_text(ui, COL_W[12], ".", DIM_FG);
                             }
-                        });
+                        }
+                    }
                 });
+            })
+            .response
+            .interact(egui::Sense::click());
+
+        if response.clicked() {
+            self.selected = addr;
+        }
+        if is_current && self.scroll_to_current {
+            response.scroll_to_me(Some(egui::Align::Center));
+        }
+        response.context_menu(|ui| {
+            self.selected = addr;
+            if ui.button("Сделать текущей").clicked() {
+                self.machine.pc = addr as u16;
+                self.scroll_to_current = true;
+                ui.close();
+            }
+            if ui.button("Копировать").clicked() {
+                self.copy();
+                ui.close();
+            }
+            if ui.button("Вставить").clicked() {
+                self.paste();
+                ui.close();
+            }
+            if ui.button("Очистить").clicked() {
+                self.clear();
+                ui.close();
+            }
+            if ui.button("Точка останова").clicked() {
+                self.toggle_breakpoint();
+                ui.close();
+            }
+            ui.separator();
+            if ui.button("Удалить строку").clicked() {
+                self.delete();
+                ui.close();
+            }
         });
     }
 
-    fn command_row(&mut self, ui: &mut egui::Ui, addr: usize, cmd: &mut MuuCommand) -> bool {
-        let mut changed = false;
-        changed |= ui
-            .add(
-                egui::DragValue::new(&mut cmd.d)
-                    .range(0..=0o7777)
-                    .speed(1.0)
-                    .custom_formatter(|n, _| format!("{:04o}", n as u16))
-                    .custom_parser(|text| u64::from_str_radix(text, 8).ok().map(|v| v as f64)),
-            )
-            .changed();
+    fn comment_row(&mut self, ui: &mut egui::Ui, addr: usize) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(format!("Комментарий к МК {addr:02o}:")).strong());
+            let response = ui.add_sized(
+                [ui.available_width(), 22.0],
+                egui::TextEdit::singleline(self.machine.program.comment_mut(addr))
+                    .hint_text("Комментарии к микрокоманде"),
+            );
+            if response.changed() {
+                self.machine.program.dirty = true;
+            }
+        });
+    }
 
-        egui::ComboBox::from_id_salt(("i", addr))
-            .selected_text(format!("{:04b} {}", cmd.i, mnemonic(cmd.i)))
-            .width(125.0)
-            .show_ui(ui, |ui| {
-                for code in 0..16u8 {
-                    changed |= ui
-                        .selectable_value(
-                            &mut cmd.i,
-                            code,
-                            format!("{code:04b} {}", mnemonic(code)),
-                        )
-                        .changed();
-                }
+    fn help_row(&mut self, ui: &mut egui::Ui, addr: usize) {
+        let command = self.machine.program.commands[addr];
+        let (first, second, third) = match command {
+            Some(cmd) => {
+                let condition = if cmd.cce {
+                    "безусловно".to_string()
+                } else {
+                    format!(
+                        "{}{} = {}",
+                        if cmd.u { "" } else { "^" },
+                        crate::format::Flags::name(cmd.a),
+                        cmd.u as u8
+                    )
+                };
+                let effect = match cmd.i {
+                    0 => "РСМК := 0, стек очищается".to_string(),
+                    4 => format!("РА/СЦ := {:04o}", cmd.d),
+                    12 => format!("РА/СЦ := {:04o}", cmd.d),
+                    2 | 3 | 6 | 7 | 9 => format!("переход на {:04o}", cmd.d),
+                    _ => "инкремент РСМК".to_string(),
+                };
+                (
+                    format!("МК: {} — {}", cmd.mnemonic(), mnemonic_description(cmd.i)),
+                    format!("Условие: {condition}"),
+                    effect,
+                )
+            }
+            None => (
+                format!("МК {addr:02o}: не задана"),
+                "Условие: —".to_string(),
+                "Нет микрокоманды".to_string(),
+            ),
+        };
+        egui::Frame::new()
+            .fill(HELP_BG)
+            .stroke(egui::Stroke::new(1.0, HEADER_LINE))
+            .corner_radius(3)
+            .inner_margin(egui::Margin::symmetric(7, 3))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(first).size(12.0));
+                    ui.label(RichText::new("│").color(HEADER_LINE));
+                    ui.label(RichText::new(second).size(12.0));
+                    ui.label(RichText::new("│").color(HEADER_LINE));
+                    ui.label(RichText::new(third).size(12.0).color(DIM_FG));
+                });
             });
+    }
 
-        egui::ComboBox::from_id_salt(("a", addr))
-            .selected_text(format!(
-                "{:02b} {}",
-                cmd.a,
-                crate::format::Flags::name(cmd.a)
-            ))
-            .width(85.0)
-            .show_ui(ui, |ui| {
-                for a in 0..4u8 {
-                    changed |= ui
-                        .selectable_value(
-                            &mut cmd.a,
-                            a,
-                            format!("{a:02b} {}", crate::format::Flags::name(a)),
-                        )
-                        .changed();
-                }
+    fn status_bar(&mut self, ui: &mut egui::Ui) {
+        // Original TStatusBar1 panels: 380 px hint, 170 px mode, 50 px speed.
+        // Paint them from one rect so they can never wrap onto extra lines.
+        let mode_text = match self.mode {
+            Mode::Edit => "Ввод микрокоманд",
+            Mode::Run => "Выполнение микрокоманд",
+        };
+        let speed_text = speed_text(self.speed);
+        let width = ui.available_width();
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 18.0), egui::Sense::hover());
+        let mode_w = 170.0_f32.min(rect.width() * 0.4);
+        let speed_w = 50.0_f32.min(rect.width() * 0.15);
+        let hint_w = (rect.width() - mode_w - speed_w).max(60.0);
+        let p0 = egui::Rect::from_min_size(rect.min, egui::vec2(hint_w, rect.height()));
+        let p1 = egui::Rect::from_min_size(
+            egui::pos2(p0.right(), rect.top()),
+            egui::vec2(mode_w, rect.height()),
+        );
+        let p2 = egui::Rect::from_min_size(
+            egui::pos2(p1.right(), rect.top()),
+            egui::vec2((rect.right() - p1.right()).max(1.0), rect.height()),
+        );
+        draw_status_panel(ui, p0, &self.status, egui::Align::Min);
+        draw_status_panel(ui, p1, mode_text, egui::Align::Center);
+        draw_status_panel(ui, p2, speed_text, egui::Align::Center);
+    }
+
+    fn execution_panel(&mut self, ui: &mut egui::Ui) {
+        let before = self.machine.before.clone();
+        let after = self.machine.after.clone();
+        let executed = self.machine.trace.last().map(|entry| {
+            entry
+                .command
+                .map(|c| format_row(entry.pc as usize, c))
+                .unwrap_or_else(|| format!("{:02o}: не задана", entry.pc))
+        });
+        egui::Frame::new()
+            .fill(PANEL_BG)
+            .stroke(egui::Stroke::new(1.0, HEADER_LINE))
+            .corner_radius(3)
+            .inner_margin(egui::Margin::symmetric(6, 4))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Выполненная МК:").strong().size(12.0));
+                    ui.monospace(executed.unwrap_or_else(|| "—".to_string()));
+                });
+                ui.separator();
+                ui.columns(2, |columns| {
+                    state_column(
+                        &mut columns[0],
+                        "До выполнения микрокоманды",
+                        "Состояние регистров и шин УУ до выполнения микрокоманды",
+                        &before,
+                    );
+                    state_column(
+                        &mut columns[1],
+                        "После выполнения микрокоманды",
+                        "Состояние регистров и шин УУ после выполнения микрокоманды",
+                        &after,
+                    );
+                });
             });
-
-        changed |= ui.checkbox(&mut cmd.u, "").changed();
-        changed |= ui.checkbox(&mut cmd.cce, "").changed();
-        changed |= ui.checkbox(&mut cmd.c0, "").changed();
-        changed |= ui.checkbox(&mut cmd.rld, "").changed();
-        changed |= ui.checkbox(&mut cmd.oe, "").changed();
-        changed |= ui.checkbox(&mut cmd.flags.z, "").changed();
-        changed |= ui.checkbox(&mut cmd.flags.f3, "").changed();
-        changed |= ui.checkbox(&mut cmd.flags.ovr, "").changed();
-        changed |= ui.checkbox(&mut cmd.flags.c4, "").changed();
-        ui.label(mnemonic(cmd.i));
-        changed
     }
 
     fn trace_window(&mut self, ctx: &egui::Context) {
@@ -1269,89 +1208,291 @@ impl MuuApp {
     }
 }
 
+const BLUE: Color32 = Color32::from_rgb(43, 87, 154);
+const GREEN: Color32 = Color32::from_rgb(46, 125, 50);
+const RED: Color32 = Color32::from_rgb(198, 40, 40);
+const EXEC: Color32 = Color32::from_rgb(27, 127, 59);
+const STOP: Color32 = Color32::from_rgb(183, 28, 28);
+const AMBER: Color32 = Color32::from_rgb(178, 106, 0);
+
 fn material_font(size: f32) -> egui::FontId {
     egui::FontId::new(size, egui::FontFamily::Name("material".into()))
 }
 
-fn tool_button(ui: &mut egui::Ui, glyph: char, color: Color32, tooltip: &str) -> egui::Response {
-    let response = ui.add(
+fn tool_button(
+    ui: &mut egui::Ui,
+    glyph: char,
+    color: Color32,
+    tooltip: &str,
+    enabled: bool,
+) -> egui::Response {
+    let response = ui.add_enabled(
+        enabled,
         egui::Button::new(
             RichText::new(glyph.to_string())
                 .font(material_font(18.0))
                 .color(color),
         )
-        .min_size(egui::vec2(27.0, 25.0)),
+        .min_size(egui::vec2(25.0, 25.0)),
     );
     response.on_hover_text(tooltip)
 }
 
-fn state_column(ui: &mut egui::Ui, tooltip: &str, title: &str, s: &crate::sim::Snapshot) {
-    ui.group(|ui| {
-        ui.label(RichText::new(title).strong())
-            .on_hover_text(tooltip);
-        egui::Grid::new(title).spacing([8.0, 2.0]).show(ui, |ui| {
-            ui.label("Шина D:");
-            ui.label(format!("{:04o}", s.command.map(|c| c.d).unwrap_or(0)));
-            ui.end_row();
-            ui.label("Шина Y:");
-            ui.label(format!("{:03X}", s.y));
-            ui.end_row();
-            ui.label("Состояние:");
-            ui.label(format!(
-                "Z={} F3={} OVR={} C4={}",
-                s.flags.z as u8, s.flags.f3 as u8, s.flags.ovr as u8, s.flags.c4 as u8
-            ));
-            ui.end_row();
-            ui.label("РСМК:");
-            ui.label(format!("{:03X}", s.pc));
-            ui.end_row();
-            ui.label("РА/СЦ:");
-            ui.label(format!("{:03X}", s.ra_sc));
-            ui.end_row();
-            ui.label("^PE ^ME ^VE ^FL:");
-            let (pe, me, ve) = s
-                .command
-                .map(|c| match c.i {
-                    2 => (1, 0, 1),
-                    6 => (1, 1, 0),
-                    _ => (1, 1, 1),
-                })
-                .unwrap_or((1, 1, 1));
-            ui.label(format!(
-                "{} {} {} {}",
-                pe,
-                me,
-                ve,
-                if s.stack.len() >= crate::format::STACK_LIMIT {
-                    0
-                } else {
-                    1
-                }
-            ));
-            ui.end_row();
-            ui.label("Стек:");
-            ui.label("");
-            ui.end_row();
-        });
-        let mut rows = [None; crate::format::STACK_LIMIT];
-        for (i, value) in s.stack.iter().take(crate::format::STACK_LIMIT).enumerate() {
-            rows[i] = Some(*value);
-        }
-        egui::Grid::new(format!("{title}_stack"))
-            .num_columns(2)
-            .spacing([8.0, 0.0])
+fn header_cell(ui: &mut egui::Ui, width: f32, text: &str, group: bool) -> egui::Response {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(width, HEADER_H), egui::Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, HEADER_BG);
+    ui.painter().rect_stroke(
+        rect,
+        0.0,
+        egui::Stroke::new(1.0, HEADER_LINE),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        text,
+        egui::FontId::proportional(if group { 11.5 } else { 10.5 }),
+        HEADER_FG,
+    );
+    response
+}
+
+fn field_hint(index: usize) -> &'static str {
+    match index {
+        0 => "Номер микрокоманды (восьмеричный адрес)",
+        1 => "D11…D0 — 12-разрядное данное/адрес",
+        2 => "I3…I0 — код микроинструкции (щелчок по значению меняет код)",
+        3 => "A1 A0 — выбор признака: Z, F3, OVR, C4",
+        4 => "U — ожидаемая полярность признака",
+        5 => "^CCE — безусловное выполнение",
+        6 => "C0 — счётчик/продолжение",
+        7 => "^RLD — загрузка регистра",
+        8 => "^OE — выдача адреса на шину Y (активный низкий)",
+        9 => "Z — признак нуля",
+        10 => "F3 — признак F3",
+        11 => "OVR — переполнение",
+        12 => "C4 — признак C4",
+        _ => "",
+    }
+}
+
+fn cell_text(ui: &mut egui::Ui, width: f32, text: &str, color: Color32) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, ROW_H), egui::Sense::hover());
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        text,
+        egui::FontId::monospace(12.0),
+        color,
+    );
+}
+
+fn read_cells(ui: &mut egui::Ui, cmd: MuuCommand) {
+    let values = [
+        format!("{:04o}", cmd.d),
+        format!("{:04b}", cmd.i),
+        format!("{:02b}", cmd.a),
+        (cmd.u as u8).to_string(),
+        (cmd.cce as u8).to_string(),
+        (cmd.c0 as u8).to_string(),
+        (cmd.rld as u8).to_string(),
+        (cmd.oe as u8).to_string(),
+        (cmd.flags.z as u8).to_string(),
+        (cmd.flags.f3 as u8).to_string(),
+        (cmd.flags.ovr as u8).to_string(),
+        (cmd.flags.c4 as u8).to_string(),
+    ];
+    for (width, value) in COL_W[1..].iter().zip(values) {
+        cell_text(ui, *width, &value, ROW_FG);
+    }
+}
+
+fn edit_cells(ui: &mut egui::Ui, cmd: &mut MuuCommand) -> bool {
+    let mut changed = false;
+    changed |= ui
+        .add_sized(
+            [COL_W[1], ROW_H],
+            egui::DragValue::new(&mut cmd.d)
+                .range(0..=0o7777)
+                .speed(1.0)
+                .custom_formatter(|n, _| format!("{:04o}", n as u16))
+                .custom_parser(|text| u16::from_str_radix(text.trim(), 8).ok().map(|v| v as f64)),
+        )
+        .changed();
+
+    let i_response = ui.add_sized(
+        [COL_W[2], ROW_H],
+        egui::DragValue::new(&mut cmd.i)
+            .range(0..=15u8)
+            .speed(0.2)
+            .custom_formatter(|n, _| format!("{:04b}", n as u8))
+            .custom_parser(|text| u8::from_str_radix(text.trim(), 2).ok().map(|v| v as f64)),
+    );
+    i_response.clone().on_hover_text(format!(
+        "{} — {}",
+        mnemonic(cmd.i),
+        mnemonic_description(cmd.i)
+    ));
+    changed |= i_response.changed();
+
+    let a_response = ui.add_sized(
+        [COL_W[3], ROW_H],
+        egui::DragValue::new(&mut cmd.a)
+            .range(0..=3u8)
+            .speed(0.2)
+            .custom_formatter(|n, _| format!("{:02b}", n as u8))
+            .custom_parser(|text| u8::from_str_radix(text.trim(), 2).ok().map(|v| v as f64)),
+    );
+    a_response
+        .clone()
+        .on_hover_text(crate::format::Flags::name(cmd.a));
+    changed |= a_response.changed();
+
+    let bits: [(&mut bool, f32); 9] = [
+        (&mut cmd.u, COL_W[4]),
+        (&mut cmd.cce, COL_W[5]),
+        (&mut cmd.c0, COL_W[6]),
+        (&mut cmd.rld, COL_W[7]),
+        (&mut cmd.oe, COL_W[8]),
+        (&mut cmd.flags.z, COL_W[9]),
+        (&mut cmd.flags.f3, COL_W[10]),
+        (&mut cmd.flags.ovr, COL_W[11]),
+        (&mut cmd.flags.c4, COL_W[12]),
+    ];
+    for (value, width) in bits {
+        changed |= ui
+            .add_sized([width, ROW_H], egui::Checkbox::without_text(value))
+            .changed();
+    }
+    changed
+}
+
+fn format12(value: u16) -> String {
+    let value = value & 0x0FFF;
+    format!("{value:012b}  {value:04o}")
+}
+
+fn signals(command: Option<MuuCommand>, stack_len: usize) -> (u8, u8, u8, u8) {
+    let (pe, me, ve) = match command.map(|c| c.i) {
+        Some(2) => (1, 0, 1), // JMAP drives the ПНА address
+        Some(6) => (1, 1, 0), // CJV drives the ПВА address
+        _ => (0, 1, 1),       // default: РМК outputs enabled (^PE = 0)
+    };
+    let fl = if stack_len >= STACK_LIMIT { 0 } else { 1 };
+    (pe, me, ve, fl)
+}
+
+fn state_column(ui: &mut egui::Ui, title: &str, tooltip: &str, snapshot: &crate::sim::Snapshot) {
+    ui.vertical(|ui| {
+        egui::Frame::new()
+            .fill(HEADER_BG)
+            .stroke(egui::Stroke::new(1.0, HEADER_LINE))
+            .inner_margin(egui::Margin::symmetric(4, 2))
             .show(ui, |ui| {
-                for (i, value) in rows.iter().enumerate() {
-                    ui.label(format!("{}.", i + 1));
-                    ui.monospace(
-                        value
-                            .map(|v| format!("{v:03X}"))
-                            .unwrap_or_else(|| "---".to_string()),
-                    );
-                    ui.end_row();
-                }
+                ui.set_width(ui.available_width());
+                ui.vertical_centered(|ui| {
+                    ui.label(RichText::new(title).strong().size(11.5))
+                        .on_hover_text(tooltip);
+                });
+            });
+
+        let d = snapshot.command.map(|c| c.d).unwrap_or(0);
+        value_row(ui, "Шина D:", &format12(d));
+        value_row(ui, "Шина Y:", &format12(snapshot.y));
+
+        let (pe, me, ve, fl) = signals(snapshot.command, snapshot.stack.len());
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Состояние:").size(11.5));
+            signal_box(ui, "^PE", pe, "Разрешение выходов РМК");
+            signal_box(ui, "^ME", me, "Разрешение выходов ПНА");
+            signal_box(ui, "^VE", ve, "Разрешение выходов ПВА");
+            signal_box(ui, "^FL", fl, "Признак переполнения стека");
+        });
+
+        value_row(ui, "РСМК:", &format12(snapshot.pc));
+        value_row(ui, "РА/СЦ:", &format12(snapshot.ra_sc));
+
+        ui.label(RichText::new("Стек").strong().size(11.5));
+        for i in 0..STACK_LIMIT {
+            let value = snapshot
+                .stack
+                .get(i)
+                .map(|v| format12(*v))
+                .unwrap_or_else(|| "............  ....".to_string());
+            ui.horizontal(|ui| {
+                ui.add_sized(
+                    [18.0, 17.0],
+                    egui::Label::new(RichText::new(format!("{}.", i + 1)).size(11.0)),
+                );
+                egui::Frame::new()
+                    .fill(VALUE_BG)
+                    .inner_margin(egui::Margin::symmetric(4, 0))
+                    .show(ui, |ui| {
+                        ui.monospace(RichText::new(value).size(12.0));
+                    });
+            });
+        }
+    });
+}
+
+fn value_row(ui: &mut egui::Ui, label: &str, value: &str) {
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            [66.0, 20.0],
+            egui::Label::new(RichText::new(label).size(11.5)),
+        );
+        egui::Frame::new()
+            .fill(VALUE_BG)
+            .inner_margin(egui::Margin::symmetric(5, 1))
+            .show(ui, |ui| {
+                ui.monospace(RichText::new(value).size(12.0));
             });
     });
+}
+
+fn signal_box(ui: &mut egui::Ui, label: &str, value: u8, tooltip: &str) {
+    ui.add_space(2.0);
+    ui.label(RichText::new(label).size(10.5).color(DIM_FG))
+        .on_hover_text(tooltip);
+    egui::Frame::new()
+        .fill(VALUE_BG)
+        .inner_margin(egui::Margin::symmetric(3, 0))
+        .show(ui, |ui| {
+            ui.monospace(RichText::new(value.to_string()).size(11.0));
+        });
+}
+
+fn speed_text(speed: Speed) -> &'static str {
+    match speed {
+        Speed::High => "Скорость 1",
+        Speed::Medium => "Скорость 2",
+        Speed::Low => "Скорость 3",
+    }
+}
+
+fn draw_status_panel(ui: &egui::Ui, rect: egui::Rect, text: &str, align: egui::Align) {
+    ui.painter().rect_filled(rect, 0.0, HEADER_BG);
+    ui.painter().rect_stroke(
+        rect,
+        0.0,
+        egui::Stroke::new(1.0, HEADER_LINE),
+        egui::StrokeKind::Inside,
+    );
+    let (pos, anchor) = match align {
+        egui::Align::Min => (
+            egui::pos2(rect.left() + 6.0, rect.center().y),
+            egui::Align2::LEFT_CENTER,
+        ),
+        _ => (rect.center(), egui::Align2::CENTER_CENTER),
+    };
+    ui.painter().text(
+        pos,
+        anchor,
+        text,
+        egui::FontId::proportional(11.5),
+        HEADER_FG,
+    );
 }
 
 impl eframe::App for MuuApp {
@@ -1388,36 +1529,10 @@ impl eframe::App for MuuApp {
 
         egui::Panel::top("muu_top").show(ui, |ui| {
             self.menu_bar(ui);
-            ui.separator();
-            self.toolbar(ui);
         });
 
         egui::Panel::bottom("muu_status").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(format!("Адрес: {:03X}", self.machine.pc));
-                ui.separator();
-                ui.colored_label(
-                    if self.running {
-                        Color32::from_rgb(0, 140, 0)
-                    } else {
-                        Color32::from_rgb(110, 110, 110)
-                    },
-                    if self.running {
-                        "● выполнение"
-                    } else {
-                        "○ остановлено"
-                    },
-                );
-                ui.separator();
-                ui.label(&self.status);
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(format!(
-                        "Режим: {}",
-                        if self.mode == Mode::Run { "2" } else { "1" }
-                    ));
-                    ui.label(format!("МК: {}/{}", self.machine.program.count(), ROWS));
-                });
-            });
+            self.status_bar(ui);
         });
 
         let edit_before = if self.mode == Mode::Edit {
@@ -1426,27 +1541,44 @@ impl eframe::App for MuuApp {
             None
         };
         egui::CentralPanel::default().show(ui, |ui| {
-            if self.mode == Mode::Run {
-                self.run_view(ui);
-            } else {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Микропрограмма УУ").strong());
-                    ui.label("— режим ввода микрокоманд; изменения применяются сразу");
+            let edit = self.mode == Mode::Edit;
+            // Input pane: the original toolbar block sits to the left of the
+            // microprogram table (HeaderControl1 starts at x = 139).
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(150.0);
+                    self.toolbar(ui);
                 });
-                ui.separator();
-                self.editor(ui);
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Комментарии к микропрограмме").strong());
-                });
-                let response = ui.add(
-                    egui::TextEdit::multiline(&mut self.machine.program.comments)
-                        .desired_rows(2)
-                        .desired_width(f32::INFINITY),
+                // A plain `ui.separator()` inside a horizontal layout expands to
+                // the full available height and would push the execution panel
+                // off-screen; draw a toolbar-height divider instead.
+                let (sep, _) = ui.allocate_exact_size(egui::vec2(8.0, 84.0), egui::Sense::hover());
+                ui.painter().vline(
+                    sep.center().x,
+                    sep.y_range(),
+                    egui::Stroke::new(1.0, HEADER_LINE),
                 );
-                if response.changed() {
-                    self.machine.program.dirty = true;
-                }
+                ui.vertical(|ui| {
+                    ui.set_width(TABLE_W);
+                    self.headers(ui);
+                    let table_h = if edit {
+                        (ui.available_height() - 86.0).max(ROW_H * 6.0)
+                    } else {
+                        ROW_H + 2.0
+                    };
+                    self.table(ui, table_h);
+                    let addr = if edit {
+                        self.selected
+                    } else {
+                        self.machine.pc as usize
+                    };
+                    self.comment_row(ui, addr);
+                    self.help_row(ui, addr);
+                });
+            });
+            if !edit {
+                ui.add_space(2.0);
+                self.execution_panel(ui);
             }
         });
 

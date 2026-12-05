@@ -18,6 +18,23 @@
   messages, validation and hotkeys for all three programs; updated
   `docs/visual-parity.md` with exact DFM metrics.
 
+### UU input/execution pane parity
+
+- Rebuilt the `foca-muu` main window around the original form geometry:
+  toolbar is again the 5×3 `TSpeedButton` block (`SBOpen`/`SBCopy`/`SBPaste`/
+  `SBPlay`/`SBPause`, `SBSave`/`SBCut`/`SBClear`/`SBStep`/`SBStop`,
+  `SBBreakPoint`/`SpeedButton1`) to the left of the table.
+- Two header rows (`HeaderControl1` groups + `HeaderControl2` fields) with the
+  exact DFM widths, above a 64-row table.
+- Execution mode collapses the table to the current microcommand line
+  (`MKMemo1.Height = 25` in the original); input mode shows the full table and
+  hides the execution pane.
+- Restored the per-line comment field (`Edit1`), the three-part decoding row
+  (`pHelp`), the before/after execution columns and the three-panel status bar
+  (`Ввод/Выполнение микрокоманд`, `Скорость 1/2/3`).
+- `.muu` comments are now a fixed 64-entry vector stored after the table and
+  terminated by `0x01`, matching `sub_472664`/`sub_4726BC`/`sub_47270C`.
+
 ## 2026-12-05
 
 ### Reverse engineering baseline
@@ -41,17 +58,18 @@
 ### Current state
 
 - Workspace with 3 Rust crates created (`muu`, `mou`, `mpr`).
-- `foca-muu`: full functional parity for the UU model and file format; 27 tests green.
+- `foca-muu`: full functional parity for the UU model and file format; 28 tests green.
   UI is functional (run/edit, state, trace, breakpoints, file menu, F11).
 
 The run view follows the original layout: 720×560 window, light Windows-like
-style, one-row toolbar, current-command header (`D11-D0`, `I3-I0`, `A1A0 U CCE`,
-`C0 RLD OE`, flags), executed-command line, two before/after panels with
-`Шина D/Шина Y/Состояние/РСМК/РА-СЦ/^PE^ME^VE^FL`, stack 1..5 and
-`Адрес/Режим: 2` status bar. The edit mode switches the same main window to the
-64-row «Микропрограмма УУ» editor. `WORKFLOW.md` maps every manual action to
-the native menu item. Remaining difference: native widget rendering, not a
-pixel-identical Delphi clone.
+style, `TSpeedButton` block of three rows to the left of the table, two header
+rows, the current-command line, the per-line comment field, the `pHelp`
+decoding row, two before/after panels with
+`Шина D/Шина Y/Состояние/РСМК/РА-СЦ/^PE^ME^VE^FL`, stack 1..5 and the
+three-panel status bar. The edit mode expands the table to all 64 rows and
+hides the execution pane, like `MenuEnterMKClick`. `WORKFLOW.md` maps every
+manual action to the native menu item. Remaining difference: native widget
+rendering, not a pixel-identical Delphi clone.
 
 Modern UX layer: undo/redo (100 snapshots), keyboard shortcuts, dirty-title,
 close confirmation, toast notifications, context menu, running indicator,

@@ -174,7 +174,9 @@ pub struct MuuProgram {
     pub commands: [Option<MuuCommand>; ROWS],
     pub header: String,
     pub legend: String,
-    pub comments: String,
+    /// One comment per microcommand, exactly like the original `TMKMemo`
+    /// comment array (`sub_472664`/`sub_4726BC`).
+    pub comments: Vec<String>,
     pub path: Option<std::path::PathBuf>,
     /// Original file renamed to `..._legacy.muu` during one-time migration.
     pub legacy_backup: Option<std::path::PathBuf>,
@@ -187,7 +189,7 @@ impl Default for MuuProgram {
             commands: [None; ROWS],
             header: DEFAULT_HEADER.to_string(),
             legend: DEFAULT_LEGEND.to_string(),
-            comments: String::new(),
+            comments: vec![String::new(); ROWS],
             path: None,
             legacy_backup: None,
             dirty: false,
@@ -218,32 +220,43 @@ impl MuuProgram {
             legend,
             ..Default::default()
         };
-        let mut comments = Vec::new();
-        for raw in lines {
+
+        // The original table is fixed at 64 rows (`TMKMemo` reads exactly that
+        // many lines), and only then starts the per-microcommand comment block.
+        for _ in 0..ROWS {
+            let Some(raw) = lines.next() else { break };
             let line = raw.trim_end_matches('\r');
-            if line.trim().is_empty() {
-                comments.push(String::new());
-                continue;
-            }
-            match parse_row(line) {
-                Ok(Some((addr, command))) => {
-                    if addr >= ROWS {
-                        bail!("address {addr:02o} outside 0..{:02o}", ROWS - 1);
-                    }
-                    program.commands[addr] = Some(command);
+            // Blank or dotted rows are legal: they mean "not assigned".
+            if let Ok(Some((parsed, command))) = parse_row(line) {
+                if parsed >= ROWS {
+                    bail!("address {parsed:02o} outside 0..{:02o}", ROWS - 1);
                 }
-                Ok(None) => {}
-                Err(_) => comments.push(line.to_string()),
+                program.commands[parsed] = Some(command);
             }
         }
-        while comments.first().is_some_and(|s| s.is_empty()) {
-            comments.remove(0);
+
+        // Comments follow the table, one line per microcommand. The original
+        // `sub_47270C` writes them up to the last non-empty one and terminates
+        // the block with a line containing the single byte 0x01.
+        for (addr, raw) in lines.enumerate() {
+            if addr >= ROWS {
+                break;
+            }
+            let line = raw.trim_end_matches('\r');
+            if line == "\u{1}" {
+                break;
+            }
+            program.comments[addr] = line.to_string();
         }
-        while comments.last().is_some_and(|s| s.is_empty()) {
-            comments.pop();
-        }
-        program.comments = comments.join("\n");
         Ok(program)
+    }
+
+    pub fn comment(&self, addr: usize) -> &str {
+        self.comments.get(addr).map(String::as_str).unwrap_or("")
+    }
+
+    pub fn comment_mut(&mut self, addr: usize) -> &mut String {
+        &mut self.comments[addr]
     }
 
     pub fn load(path: impl AsRef<std::path::Path>) -> Result<Self> {
@@ -304,13 +317,21 @@ impl MuuProgram {
             }
             text.push_str("\r\n");
         }
-        if !self.comments.is_empty() {
-            text.push_str("\r\n");
-            for line in self.comments.lines() {
-                text.push_str(line);
-                text.push_str("\r\n");
+        // Comment block: every comment from row 0 through the last non-empty
+        // one, then the 0x01 terminator. This is exactly what `sub_47270C`
+        // writes, including the empty lines before a late comment.
+        let last = self.comments.iter().rposition(|c| !c.is_empty());
+        match last {
+            Some(last) => {
+                for line in &self.comments[..=last] {
+                    text.push_str(line);
+                    text.push_str("\r\n");
+                }
             }
+            None => text.push_str("\r\n"),
         }
+        text.push('\u{1}');
+        text.push_str("\r\n");
         text.into_bytes()
     }
 
@@ -401,7 +422,7 @@ fn parse_bits(token: &str, width: usize) -> Result<u8> {
     Ok(u8::from_str_radix(token, 2)?)
 }
 
-fn format_row(addr: usize, c: MuuCommand) -> String {
+pub fn format_row(addr: usize, c: MuuCommand) -> String {
     format!(
         "{addr:02o}:   {d:04o}     {i:04b}   {a:02b}   {u}  {cce}   {c0}    {rld}    {oe} |{z}  {f3}   {ovr}  {c4}",
         d = c.d,
@@ -542,12 +563,10 @@ mod tests {
         assert_eq!(program.commands[3].unwrap().d, 0o0006);
         assert_eq!(program.commands[3].unwrap().a, 0);
         assert!(program.commands[3].unwrap().u);
-        assert!(program.comments.contains("Z=1"));
-        assert!(
-            program.comments.contains("Если"),
-            "comments: {}",
-            program.comments
-        );
+        assert_eq!(program.comment(3), "Если Z=1, то переход к МК 06.");
+        assert!(program.comment(0).is_empty());
+        assert!(program.comment(1).is_empty());
+        assert!(program.comment(2).is_empty());
         let backup = program.legacy_backup.as_ref().expect("legacy backup");
         assert!(backup.exists());
         let data = std::fs::read(&path).expect("read migrated");
@@ -563,5 +582,23 @@ mod tests {
         for i in 0..ROWS {
             assert_eq!(program.commands[i], again.commands[i], "row {i:02o}");
         }
+        assert_eq!(program.comments, again.comments);
+    }
+
+    #[test]
+    fn comments_keep_their_row() {
+        let mut program = MuuProgram::default();
+        program.comments[0].clear();
+        program.comments[5] = "пятая".to_string();
+        program.comments[63] = "последняя".to_string();
+        let bytes = program.to_bytes();
+        let again = MuuProgram::parse(&bytes).expect("parse resaved");
+        assert!(again.comment(0).is_empty());
+        assert_eq!(again.comment(5), "пятая");
+        assert_eq!(again.comment(63), "последняя");
+        // Rows 6..62 stay empty even though they are written as blank lines.
+        assert!(again.comment(6).is_empty());
+        assert!(again.comment(62).is_empty());
+        assert!(bytes.windows(3).any(|w| w == b"\r\n\x01"));
     }
 }

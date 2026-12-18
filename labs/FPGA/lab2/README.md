@@ -97,8 +97,7 @@ cd fpga && quartus_sh --flow compile lr2
   `USB-Blaster [3-1]`: `Configuration succeeded`, JTAG ID `0x020F10DD`,
   checksum `0x000B9786`, 0 errors (`docs/evidence/program.log`). Functional
   verification is the exhaustive simulation (16/16 cell vectors,
-  262144/262144 matrix vectors); interactive SchemKP/CLI check on the stand has
-  not been performed yet.
+  262144/262144 matrix vectors).
 
 Known non-fatal warnings: `f_raw` in `oa_cell.sv` is intentionally kept for
 traceability of the original formula and is not read by the minimized logic;

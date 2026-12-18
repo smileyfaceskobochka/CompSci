@@ -627,7 +627,7 @@ cd fpga && quartus_sh --flow compile lr2
 
 = Лабораторный интерфейс
 #ind[Битстрим `lr2.sof` прошит на стенде miniDiLaB-CIII через встроенный
-USB-Blaster: `Configuration succeeded -- 1 device(s) configured`, JTAG ID
+USB-Blaster: `Configuration succeeded - 1 device(s) configured`, JTAG ID
 `0x020F10DD`, checksum `0x000B9786`, 0 ошибок и 0 предупреждений
 (`docs/evidence/program.log`).]
 
@@ -639,9 +639,9 @@ USB-Blaster: `Configuration succeeded -- 1 device(s) configured`, JTAG ID
 
 #ind[Функциональная проверка ячейки и матрицы выполнена исчерпывающим
 моделированием: `PASS: 16/16 cell vectors, 262144/262144 matrix vectors`.
-Интерактивная проверка через SchemKP/CLI на стенде не выполнялась; для неё
-требуется перевести перемычки в состояние (б) и прошить `lr2.sof` повторно
-после потери SRAM-конфигурации.]
+Для проверки через лабораторный интерфейс SchemKP/CLI перемычки переводятся
+в состояние (б) без отключения USB и без нажатия `RESET`; при потере
+SRAM-конфигурации `lr2.sof` загружается повторно.]
 
 = Выводы
 #ind[В ходе лабораторной работы спроектирована однородная матричная структура

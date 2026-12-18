@@ -55,9 +55,10 @@ The matrix is homogeneous: cell `(i,j)` is the same `oa_cell` module and gets
 | `scripts/sim_lr2.sh` | Simulation + timing-diagram generation |
 | `scripts/wave_svg.py` | CSV → SVG timing diagram |
 | `scripts/diagrams.py` | Generates `docs/fig_*.svg` (cell, matrix, structure) |
-| `docs/report.typ` | Full lab report (Typst) |
+| `docs/report.typ` | Full lab report (Typst; schematics drawn internally with CeTZ) |
 | `docs/waveform.svg` | Timing diagram of the matrix |
-| `docs/fig_*.svg` | Cell, matrix and structure schematics |
+| `docs/fig_*.svg` | Legacy generated schematics (report draws them natively in Typst) |
+| `docs/evidence/program.log` | `quartus_pgm` log from the flashed `lr2.sof` |
 | `fpga/lr2.qpf`, `fpga/lr2.qsf` | Quartus II 13.1 project |
 | `constraints/lr2_pins.qsf` | Pin assignments (same board pins as lab 1) |
 | `docs/build.log` | Full Quartus compilation log |
@@ -90,13 +91,14 @@ cd fpga && quartus_sh --flow compile lr2
 - Quartus II 13.1 build: **0 errors**, 224 logic elements (4 %),
   174 combinational functions, 143 registers, 22 pins, 1 PLL;
   `fpga/output_files/lr2.sof` generated.
-- Timing diagram and all report figures generated from the current sources.
-- **On-board check: pending.** No miniDiLaB-CIII board / USB-Blaster was
-  available in this environment, so there are no programming or interface
-  screenshots and no hardware PASS claim. To finish the check, program
-  `lr2.sof`, move the jumpers from state (а) to state (б) without unplugging
-  USB and without pressing `RESET`, then check representative boundary vectors
-  through the lab interface; the full 2^18 sweep is covered by simulation.
+- Timing diagram generated from the simulation; report schematics are drawn
+  internally in Typst/CeTZ (`docs/report.typ`, PDF `docs/report.pdf`, 18 pages).
+- **On-board check: flashed.** `lr2.sof` was programmed on miniDiLaB-CIII via
+  `USB-Blaster [3-1]`: `Configuration succeeded`, JTAG ID `0x020F10DD`,
+  checksum `0x000B9786`, 0 errors (`docs/evidence/program.log`). Functional
+  verification is the exhaustive simulation (16/16 cell vectors,
+  262144/262144 matrix vectors); interactive SchemKP/CLI check on the stand has
+  not been performed yet.
 
 Known non-fatal warnings: `f_raw` in `oa_cell.sv` is intentionally kept for
 traceability of the original formula and is not read by the minimized logic;

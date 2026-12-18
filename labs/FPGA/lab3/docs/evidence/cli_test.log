@@ -1,0 +1,21 @@
+device: 09fb:6001
+
+Representative outputs (op, A, B -> regX, regY, ZF, CF, BusOut, P[3:0]):
+  op=0 A=00 B=00 -> regX=00 regY=00 ZF=true CF=false BusOut=00000000 P=0x1  [OK]
+  op=1 A=00 B=00 -> regX=00 regY=FF ZF=true CF=false BusOut=0000FF00 P=0x1  [OK]
+  op=2 A=00 B=00 -> regX=FF regY=FF ZF=false CF=true BusOut=0000FFFF P=0x2  [OK]
+  op=3 A=00 B=00 -> regX=FF regY=FF ZF=false CF=true BusOut=0000FFFF P=0x2  [OK]
+  op=0 A=A5 B=00 -> regX=A5 regY=00 ZF=false CF=true BusOut=000000A5 P=0x2  [OK]
+  op=1 A=A5 B=00 -> regX=00 regY=FF ZF=true CF=false BusOut=0000FF00 P=0x1  [OK]
+  op=2 A=A5 B=00 -> regX=FF regY=FF ZF=false CF=true BusOut=0000FFFF P=0x2  [OK]
+  op=3 A=A5 B=00 -> regX=FF regY=FF ZF=false CF=true BusOut=0000FFFF P=0x2  [OK]
+  op=0 A=00 B=5A -> regX=FF regY=00 ZF=false CF=true BusOut=000000FF P=0x2  [OK]
+  op=1 A=00 B=5A -> regX=00 regY=FF ZF=true CF=false BusOut=0000FF00 P=0x1  [OK]
+  op=2 A=00 B=5A -> regX=FF regY=FF ZF=false CF=true BusOut=0000FFFF P=0x2  [OK]
+  op=3 A=00 B=5A -> regX=FF regY=FF ZF=false CF=true BusOut=0000FFFF P=0x2  [OK]
+  op=0 A=0F B=F0 -> regX=FF regY=00 ZF=false CF=true BusOut=000000FF P=0x2  [OK]
+  op=1 A=0F B=F0 -> regX=00 regY=FF ZF=true CF=false BusOut=0000FF00 P=0x1  [OK]
+  op=2 A=0F B=F0 -> regX=FF regY=FF ZF=false CF=true BusOut=0000FFFF P=0x2  [OK]
+  op=3 A=0F B=F0 -> regX=FF regY=FF ZF=false CF=true BusOut=0000FFFF P=0x2  [OK]
+
+PASS: 544/544 lab3 CLI checks

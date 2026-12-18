@@ -1,0 +1,8 @@
+device          : 09fb:6001
+flags           : 0x00 (нет)
+mode            : Ручной
+strobes         : 0x00
+BusIn           : 0x0000F00F
+BusOut          : 0x0000FFFF  (c=1, d=1)
+P[63:0]         : 0x0000000000000002
+Y[63:0]         : 0x0000000000000000

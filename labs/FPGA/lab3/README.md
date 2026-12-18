@@ -125,6 +125,12 @@ cd fpga && quartus_sh --flow compile lr3
   173 registers, 22 pins. The design has no `lr3.sdc`, so TimeQuest reports
   the unconstrained-timing warning and `Timing requirements not met`; timing
   closure is **not** claimed in this work.
-- On-board check: **not performed** — no physical stand is available. The
-  project and `fpga/output_files/lr3.sof` are ready; the board test must be
-  done on the miniDiLaB-CIII stand.
+- On-board check: **PASS — programmed and tested on miniDiLaB-CIII**.
+  `lr3.sof` was flashed via `USB-Blaster [3-1]`: `Configuration succeeded`,
+  JTAG ID `0x020F10DD`, checksum `0x000BDF08`, 0 errors (`docs/evidence/program.log`).
+  After switching jumpers to interface mode (б), the SchemKP/CLI test passed
+  **544/544** checks (`docs/evidence/cli_test.log`): all four ops, all 256
+  `A` values with `B=00`, all 256 `B` values with `A=00` for `op=0`, and eight
+  boundary patterns; it verifies `BusOut` (`regX`/`regY`), `ZF`, and `CF`.
+  `busy`/`done` timing is verified in simulation. Report:
+  [`docs/report.pdf`](docs/report.pdf).

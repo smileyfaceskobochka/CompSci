@@ -1,119 +1,67 @@
 # Лабораторная работа №2 (FOCA), вариант 19
 
-Функциональная модель комбинационного умножителя 4-разрядного двоичного числа
-на 7:
+Функциональная модель 8-разрядного арифметико-логического блока по таблице 4.2
+методических указаний (вариант 19): микрооперации **24** (подсчёт
+комбинаций «00» в младших четырёх разрядах кода `X`, управляющий сигнал `v0`)
+и **11** (циклический сдвиг кода `Y` влево на один разряд, сигнал `v1`);
+логическое условие — равенство результата нулю (`Z`).
 
 ```
-Y = V0 ? 7·X : 0,   X = 0..15,   Y = 0..105 (7 бит)
-S = y6 (старший/знаковый разряд),  Z = 1 при Y = 0
+LS0 (MO24): p2=~x3&~x2, p1=~x2&~x1, p0=~x1&~x0; счётчик c1c0 = p2+p1+p0;
+            A = v0 ? c : 0
+LS1 (MO11): B = v1 ? rotl1(Y) : 0
+LS2:        W = A OR B;  Z = 1 при W = 0
 ```
-
-Задача соответствует пункту «Комбинационная схема умножения 4-разрядного
-двоичного числа на семь» из таблицы 4.1 методички. В исходной схеме
-`lab2.circ` и в отчёте закреплён номер варианта 19; в списке таблицы 4.1
-этот пункт является 18-м содержательным пунктом — это одна и та же задача.
-
-## Экранная форма
-
-Лист `lab2` оформлен в стиле lab1: сверху — панель с живыми ячейками, ниже —
-фрагмент реального экспорта схемы из `lab2.circ`.
-
-- панель содержит реальные ячейки и формулы:
-  `X` (C6:F6), `V0` (K6), `8X` (C10:I10), `X` (C14:I14), `7X` (C15:I15),
-  заёмы `b1…b5` (D16:H16), `Y` (C20:I20), `Y(10)` (D23), `S` (G23),
-  `Z` (I23), `Y(2)` (D24);
-- контрольные поля `X(10)`, `V0`, `X·7`, `Проверка`, `DEC2BIN` и итоговая
-  строка расположены справа от панели;
-- ниже панели размещён `docs/fig_circ_sheet.png` — фрагмент экспорта
-  `lab2.circ` через Logisim; он не перекрывает ячейки.
-
-Отдельные листы:
-
-- `Таблица_истинности` — 16 строк при `V0 = 1`;
-- `Проверка_32` — 32 набора (16 значений `X` × 2 значения `V0`).
 
 ## Файлы
 
 | Файл | Назначение |
-|------|------------|
-| `lab2_model.xlsx` | рабочая книга: экранная форма + таблица истинности + проверка 32 |
-| `report.typ`, `report.pdf` | отчёт по шаблону `labs/style/lab-template.typ` |
-| `docs/fig_circ.png` | полный экспорт `lab2.circ` из Logisim (1692×2578) |
-| `docs/fig_circ_top.png` | входной/выходной блок: X, сдвигатель, splitter Y, флаги S/Z |
-| `docs/fig_circ_logic_y6_y4.png` | блок логики y6…y4 |
-| `docs/fig_circ_logic_y3_y2.png` | блок логики y3, y2 |
-| `docs/fig_circ_logic_y1_y0.png` | блок логики y1, y0 |
-| `docs/fig_circ_sheet.png` | фрагмент экспорта для листа Excel (входной/выходной блок) |
-| `docs/truth_table.csv` | 16 строк таблицы истинности + поведение при `V0 = 0` |
-| `docs/evidence/excel_screen.png` | общий вид экранной формы из реального `.xlsx` |
-| `docs/evidence/excel_screen_zoom_input.png` | увеличенный фрагмент формы: ввод и промежуточные сигналы |
-| `docs/evidence/excel_screen_zoom_output.png` | увеличенный фрагмент формы: выходы и признаки |
-| `docs/evidence/lab2_model.pdf` | PDF-экспорт книги |
-| `docs/evidence/verify.log` | протокол проверки |
-| `scripts/build_model.py` | сборка `lab2_model.xlsx` и CSV |
-| `scripts/verify_model.py` | пересчёт в LibreOffice и проверка 32 наборов + 3 примеров экранной формы |
+|---|---|
+| `lab2_model.xlsx` | рабочая книга: экранная форма на листе `lab2` (входы `X`, `Y`, `v0`, `v1`; строки LS0/LS1/LS2; `Z`; десятичные индикаторы; фрагмент схемы) |
+| `lab2.circ` | схема Logisim: пины `x3..x0`, `y7..y0`, `v0`, `v1`, выход `Z`; 16 И, 16 ИЛИ, 2 XOR, 5 НЕ, туннели по именам сигналов |
+| `report.typ`, `report.pdf` | отчёт по шаблону `labs/style/lab-style-strab.typ`, схемы нарисованы CeTZ |
+| `scripts/build_circ_v19.py` | генератор `lab2.circ` + симулятор проверки всех комбинаций |
+| `scripts/build_model.py` | сборка `lab2_model.xlsx` и `docs/truth_table.csv` |
+| `scripts/verify_model.py` | проверка: симуляция `.circ` (16384 комбинаций) |
+| `scripts/lab2_templates.circ` | фикстура шаблонов компонентов (копия старой схемы умножителя) |
+| `docs/fig_circ.png` | экспорт `lab2.circ` из Logisim (printer view) |
+| `docs/fig_circ_sheet.png` | верхний фрагмент экспорта, встроен в экранную форму |
+| `docs/evidence/excel_screen.png` | скриншот экранной формы из `.xlsx` |
+| `docs/evidence/excel_screen_zoom_input.png` | увеличенный фрагмент: входы и LS0 |
+| `docs/truth_table.csv` | примеры из таблицы результатов отчёта |
 
 ## Пересборка
 
-Нужны Python с `openpyxl`, LibreOffice, Logisim-evolution и ImageMagick.
-В этом окружении использовался venv `/tmp/opencode/venv`.
-
-Сначала экспорт схемы и кропы:
-
 ```bash
-cd /home/lsnko/Documents/Development/CompSci
+# схема (нужен venv с пакетами из build-скриптов: openpyxl, pillow)
+python3 labs/FundOfCompArch/lab2/scripts/build_circ_v19.py --verify
+
+# экспорт схемы в PNG (Logisim, printer view), затем верхний фрагмент для листа
 ./labs/FundOfCompArch/tools/export_circ.sh \
     labs/FundOfCompArch/lab2/lab2.circ labs/FundOfCompArch/lab2/docs/fig_circ.png 2 true
-magick labs/FundOfCompArch/lab2/docs/fig_circ.png -crop 1642x720+50+0 +repage \
-    -bordercolor white -border 20 labs/FundOfCompArch/lab2/docs/fig_circ_top.png
-magick labs/FundOfCompArch/lab2/docs/fig_circ.png -crop 720x1180+74+846 +repage \
-    labs/FundOfCompArch/lab2/docs/fig_circ_logic_y6_y4.png
-magick labs/FundOfCompArch/lab2/docs/fig_circ.png -crop 720x1000+954+846 +repage \
-    labs/FundOfCompArch/lab2/docs/fig_circ_logic_y3_y2.png
-magick labs/FundOfCompArch/lab2/docs/fig_circ.png -crop 920x552+434+2026 +repage \
-    labs/FundOfCompArch/lab2/docs/fig_circ_logic_y1_y0.png
-cp labs/FundOfCompArch/lab2/docs/fig_circ_top.png \
-    labs/FundOfCompArch/lab2/docs/fig_circ_sheet.png
-```
+python3 - <<'EOF'
+from PIL import Image
+im = Image.open("labs/FundOfCompArch/lab2/docs/fig_circ.png")
+w, h = im.size
+im.crop((0, 0, w, int(h * 0.55))).save("labs/FundOfCompArch/lab2/docs/fig_circ_sheet.png")
+EOF
 
-Затем модель и проверка:
+# модель Excel
+/tmp/opencode/venv2/bin/python3 labs/FundOfCompArch/lab2/scripts/build_model.py
 
-```bash
-cd /home/lsnko/Documents/Development/CompSci
-/tmp/opencode/venv/bin/python3 labs/FundOfCompArch/lab2/scripts/build_model.py
-/tmp/opencode/venv/bin/python3 labs/FundOfCompArch/lab2/scripts/verify_model.py
-```
+# скриншоты экранной формы
+soffice --headless --convert-to pdf --outdir /tmp/opencode \
+    labs/FundOfCompArch/lab2/lab2_model.xlsx
+pdftoppm -png -r 150 -f 1 -l 1 /tmp/opencode/lab2_model.pdf /tmp/opencode/sheet1
 
-Отчёт:
-
-```bash
-cd /home/lsnko/Documents/Development/CompSci
+# отчёт
 typst compile --root . labs/FundOfCompArch/lab2/report.typ
 ```
 
 ## Проверка
 
-`scripts/verify_model.py` пересчитывает `lab2_model.xlsx` в LibreOffice headless,
-читает фактические значения формул с листа `Проверка_32` и сравнивает их с
-эталоном `Y = V0 ? 7*X : 0`, `S = (Y >> 6) & 1`, `Z = (Y == 0)`. Дополнительно
-пересчитываются три примера на самой экранной форме (`X=13, V0=1`;
-`X=13, V0=0`; `X=0, V0=1`).
-
-Последний результат:
-
-```
-SUMMARY: 32/32 PASS
-RESULT: PASS (all 16 X values x 2 V0 values)
-visible truth table (V0=1): 16/16 PASS
-screen form examples: 3/3 PASS
-```
-
-## Признак S
-
-Признак `S` сформирован так же, как в `lab2.circ`: `S = y6`, то есть это
-старший (знаковый) разряд 7-разрядного результата. При `X = 0…9` результат
-`7X ≤ 63`, поэтому `S = 0`; при `X = 10…15` результат `7X ≥ 70`, поэтому
-`S = 1`. Например, для `X = 13`, `V0 = 1` модель даёт `Y = 91`, `S = 1`,
-`Z = 0`. Если бы результат трактовался как беззнаковый и требовался `S = 0`,
-можно было бы заменить формулу в `G23` на `=0`, но текущая модель сознательно
-совпадает со схемой `lab2.circ`.
+- `build_circ_v19.py --verify`: парсит сгенерированный `.circ`, симулирует
+  все 16384 комбинации (`x0..x3` × `y0..y7` × `v0` × `v1`) и сверяет `W`/`Z`
+  с эталонной формулой — **PASS**.
+- Модель Excel дополнительно пересчитывалась в LibreOffice на выборке
+  входов (включая все строки таблицы результатов отчёта) — расхождений нет.

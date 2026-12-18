@@ -318,57 +318,69 @@ $"out0"[i] = X ∧ (A[i] ∨ Y ∨ B[0] ∨ … ∨ B[7])$, $"out1"[j] = Y$: э�
 
 #figure(
   cetz.canvas(length: 1cm, {
-    let terms = (
-      ("t1", ("y",)),
-      ("t2", ("¬x", "¬y")),
-      ("t3", ("a",)),
-      ("t4", ("b",)),
-      ("t5", ("b", "y")),
-      ("t6", ("b", "b", "¬x")),
-    )
     ctxt(0.2, 9.15, text(size: 8pt, weight: "bold",
       [Исходная формула: F = y ∨ (¬x ∧ ¬y) ∨ a ∨ b ∨ (b ∧ y) ∨ (b ∧ b ∧ ¬x)]),
       anchor: "west")
-    // шесть вентилей И для членов формулы
-    for (idx, (name, lits)) in terms.enumerate() {
-      let yc = 8.20 - idx * 1.05
-      let gy = yc - 0.375
-      let n = lits.len()
-      for (k, lit) in lits.enumerate() {
-        let ly = if n == 1 { yc } else if n == 2 {
-          gy + 0.24 + k * 0.27
-        } else {
-          gy + 0.16 + k * 0.215
-        }
-        wline((1.9, ly), (3.3, ly))
-        ctxt(1.8, ly, text(size: 5.5pt, font: "DejaVu Sans Mono",
-          fill: rgb("#222222"), lit), anchor: "east")
-      }
-      // провод к общему вентилю ИЛИ
-      wline((4.25, yc), (7.35, yc))
-      gate-and(3.3, gy, w: 0.95, h: 0.75)
-      ctxt(3.1, gy + 0.86, text(size: 4.6pt, fill: faint, font: "DejaVu Sans Mono", name))
-    }
+    // t1 = y (одновходовый член — прямой провод)
+    wline((1.9, 8.20), (7.35, 8.20))
+    ctxt(1.8, 8.20, text(size: 5.5pt, font: "DejaVu Sans Mono", [y]), anchor: "east")
+    ctxt(3.0, 8.38, text(size: 4.6pt, fill: faint, font: "DejaVu Sans Mono", [t1]))
+    // t2 = ¬x ∧ ¬y
+    wline((1.9, 6.995), (3.3, 6.995))
+    wline((1.9, 7.305), (3.3, 7.305))
+    ctxt(1.8, 6.995, text(size: 5.5pt, font: "DejaVu Sans Mono", [¬x]), anchor: "east")
+    ctxt(1.8, 7.305, text(size: 5.5pt, font: "DejaVu Sans Mono", [¬y]), anchor: "east")
+    gate-and(3.3, 6.775, w: 0.95, h: 0.75)
+    wline((4.25, 7.15), (7.35, 7.15))
+    ctxt(3.0, 7.60, text(size: 4.6pt, fill: faint, font: "DejaVu Sans Mono", [t2]))
+    // t3 = a
+    wline((1.9, 6.10), (7.35, 6.10))
+    ctxt(1.8, 6.10, text(size: 5.5pt, font: "DejaVu Sans Mono", [a]), anchor: "east")
+    ctxt(3.0, 6.28, text(size: 4.6pt, fill: faint, font: "DejaVu Sans Mono", [t3]))
+    // t4 = b
+    wline((1.9, 5.05), (7.35, 5.05))
+    ctxt(1.8, 5.05, text(size: 5.5pt, font: "DejaVu Sans Mono", [b]), anchor: "east")
+    ctxt(3.0, 5.23, text(size: 4.6pt, fill: faint, font: "DejaVu Sans Mono", [t4]))
+    // t5 = b ∧ y
+    wline((1.9, 3.845), (3.3, 3.845))
+    wline((1.9, 4.155), (3.3, 4.155))
+    ctxt(1.8, 3.845, text(size: 5.5pt, font: "DejaVu Sans Mono", [b]), anchor: "east")
+    ctxt(1.8, 4.155, text(size: 5.5pt, font: "DejaVu Sans Mono", [y]), anchor: "east")
+    gate-and(3.3, 3.625, w: 0.95, h: 0.75)
+    wline((4.25, 4.00), (7.35, 4.00))
+    ctxt(3.0, 4.45, text(size: 4.6pt, fill: faint, font: "DejaVu Sans Mono", [t5]))
+    // t6 = (b ∧ b) ∧ ¬x — два двухвходовых вентиля И
+    wline((1.9, 2.785), (3.3, 2.785))
+    wline((1.9, 3.095), (3.3, 3.095))
+    ctxt(1.8, 2.785, text(size: 5.5pt, font: "DejaVu Sans Mono", [b]), anchor: "east")
+    ctxt(1.8, 3.095, text(size: 5.5pt, font: "DejaVu Sans Mono", [b]), anchor: "east")
+    gate-and(3.3, 2.63, w: 0.75, h: 0.64)
+    wline((4.05, 2.95), (4.45, 2.95), (4.45, 2.80), (5.00, 2.80))
+    wline((4.55, 3.10), (5.00, 3.10))
+    ctxt(4.47, 3.10, text(size: 5.5pt, font: "DejaVu Sans Mono", [¬x]), anchor: "east")
+    gate-and(5.00, 2.575, w: 0.90, h: 0.75)
+    wline((5.90, 2.95), (7.35, 2.95))
+    ctxt(3.0, 3.35, text(size: 4.6pt, fill: faint, font: "DejaVu Sans Mono", [t6]))
     // общий вентиль ИЛИ и разветвление F
     gate-or(6.9, 2.55, w: 1.5, h: 6.15)
     let fy = 2.55 + 6.15 / 2
     wline((8.4, fy), (9.4, fy))
     wdot(9.4, fy)
     ctxt(8.55, fy + 0.20, text(size: 8pt, weight: "bold", [F]), anchor: "west")
-    wline((9.4, 4.2), (9.4, 6.6))
+    wline((9.4, 4.46), (9.4, 6.64))
     // выходные вентили И: c = x & F, d = y & F
-    wline((9.4, 6.52), (10.4, 6.52))
-    wline((10.0, 6.27), (10.4, 6.27))
-    ctxt(9.9, 6.27, text(size: 6pt, font: "DejaVu Sans Mono", [x]), anchor: "east")
+    wline((9.4, 6.64), (10.4, 6.64))
+    wline((10.0, 6.37), (10.4, 6.37))
+    ctxt(9.9, 6.37, text(size: 6pt, font: "DejaVu Sans Mono", [x]), anchor: "east")
     gate-and(10.4, 6.15, w: 0.95, h: 0.75)
-    wline((11.35, 6.52), (11.9, 6.52))
-    ctxt(12.0, 6.52, text(size: 7.5pt, weight: "bold", [c = x ∧ F]), anchor: "west")
-    wline((9.4, 4.22), (10.4, 4.22))
-    wline((10.0, 3.97), (10.4, 3.97))
-    ctxt(9.9, 3.97, text(size: 6pt, font: "DejaVu Sans Mono", [y]), anchor: "east")
+    wline((11.35, 6.525), (11.9, 6.525))
+    ctxt(12.0, 6.525, text(size: 7.5pt, weight: "bold", [c = x ∧ F]), anchor: "west")
+    wline((9.4, 4.46), (10.4, 4.46))
+    wline((10.0, 4.12), (10.4, 4.12))
+    ctxt(9.9, 4.12, text(size: 6pt, font: "DejaVu Sans Mono", [y]), anchor: "east")
     gate-and(10.4, 3.85, w: 0.95, h: 0.75)
-    wline((11.35, 4.22), (11.9, 4.22))
-    ctxt(12.0, 4.22, text(size: 7.5pt, weight: "bold", [d = y ∧ F]), anchor: "west")
+    wline((11.35, 4.225), (11.9, 4.225))
+    ctxt(12.0, 4.225, text(size: 7.5pt, weight: "bold", [d = y ∧ F]), anchor: "west")
   }),
   caption: [Функциональная схема ячейки по исходной формуле варианта 19],
 )
@@ -403,15 +415,15 @@ $"out0"[i] = X ∧ (A[i] ∨ Y ∨ B[0] ∨ … ∨ B[7])$, $"out1"[j] = Y$: э�
     // ветвление F к двум вентилям И
     wline((7.9, 5.2), (8.8, 5.2))
     wdot(8.8, 5.2)
-    wline((8.8, 1.85), (8.8, 6.25))
+    wline((8.8, 2.045), (8.8, 6.055))
     ctxt(9.0, 5.35, text(size: 8pt, weight: "bold", [F]), anchor: "west")
-    // x и y к вентилям операций
-    wline((4.1, 2.4), (4.1, 7.05), (10.6, 7.05), (10.6, 6.25), (11.2, 6.25))
-    wline((4.6, 1.2), (4.6, 1.85), (11.2, 1.85))
+    // x и y к двум входам вентилей операций
+    wline((4.1, 2.4), (4.1, 7.05), (10.6, 7.05), (10.6, 6.445), (11.2, 6.445))
+    wline((4.6, 1.2), (4.6, 1.655), (11.2, 1.655))
     gate-and(11.2, 5.825, w: 1.0, h: 0.85)
     gate-and(11.2, 1.425, w: 1.0, h: 0.85)
-    wline((8.8, 6.25), (11.2, 6.25))
-    wline((8.8, 1.85), (11.2, 1.85))
+    wline((8.8, 6.055), (11.2, 6.055))
+    wline((8.8, 2.045), (11.2, 2.045))
     wline((12.2, 6.25), (13.0, 6.25))
     wline((12.2, 1.85), (13.0, 1.85))
     ctxt(13.1, 6.25, text(size: 8pt, weight: "bold", [c = x ∧ F]), anchor: "west")
@@ -436,9 +448,9 @@ $"out0"[i] = X ∧ (A[i] ∨ Y ∨ B[0] ∨ … ∨ B[7])$, $"out1"[j] = Y$: э�
     let ch = 0.95
     let gw = n * cw
     let gh = n * ch
-    ctxt(0.2, 11.15, text(size: 9pt, weight: "bold", [Матричная структура 8×8 (вариант 19)]), anchor: "west")
-    ctxt(0.2, 10.9, text(size: 6pt, fill: rgb("#444444"), [в каждой ячейке: a = A[i], b = B[j], x = X, y = Y]), anchor: "west")
-    ctxt(0.2, 10.65, text(size: 6pt, fill: rgb("#444444"), [out0[i] = ∨ⱼ c(i,j),  out1[j] = ∨ᵢ d(i,j)]), anchor: "west")
+    ctxt(0.2, 11.15, text(size: 9pt, weight: "bold", [Матричная структура]), anchor: "west")
+    ctxt(0.2, 10.8, text(size: 6pt, fill: rgb("#444444"), [в каждой ячейке: a = A[i], b = B[j], x = X, y = Y]), anchor: "west")
+    ctxt(0.2, 10.5, text(size: 6pt, fill: rgb("#444444"), [out0[i] = ∨ⱼ c(i,j),  out1[j] = ∨ᵢ d(i,j)]), anchor: "west")
     // шины A и B
     wline((2.0, gy + ch / 2), (2.0, gy + gh - ch / 2))
     ctxt(0.25, 5.3, text(size: 7pt, weight: "bold", [A[0..7]]), anchor: "west")

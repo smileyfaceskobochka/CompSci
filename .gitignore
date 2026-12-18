@@ -119,6 +119,17 @@ _minted/
 # Вложенный git-репозиторий лабораторной (форк dispatcher)
 labs/OSArch/lab2/code/
 
+# CT&FG: архивы практикумов и Windows-бинарники Graphviz
+labs/CT&FG/FG/lab2/*.zip
+labs/CT&FG/FG/lab1/Gram/graphviz/
+labs/CT&FG/FG/lab3/syn_pr/*.dll
+
+# CT&FG: сгенерированные файлы практикумов
+labs/CT&FG/FG/lab1/Gram/temp.*
+labs/CT&FG/FG/lab2/Грамматики.2/Examples/Data/temp*
+labs/CT&FG/FG/lab3/variant4/data/*
+!labs/CT&FG/FG/lab3/variant4/data/.gitignore
+
 # Qt/CMake build outputs (generated per lab)
 labs/DB/lab4/code/.qt
 labs/DB/lab4/code/pozordom_autogen
@@ -144,3 +155,7 @@ labs/FPGA/transcript
 labs/FPGA/tasks.pdf
 labs/FundOfCompArch/FOCA/
 
+
+# FPGA evidence logs referenced by lab reports
+!labs/FPGA/lab2/docs/evidence/*.log
+!labs/FPGA/lab3/docs/evidence/*.log

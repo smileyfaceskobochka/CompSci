@@ -48,14 +48,17 @@
 
 // Поле подписи: таблица из двух колонок.
 // Слева — линия для подписи и «(подпись)», справа — Ф.И.О.
+// Линия подписи — нижняя граница ячейки таблицы: линия стоит у базовой линии
+// строки с фамилией, подпись ставится над ней; «(подпись)» — во второй строке
+// точно под ячейкой с линией.
 #let sigfield(name) = grid(
   columns: (30mm, 1fr),
   column-gutter: 2mm,
-  row-gutter: 5pt,
-  align: (center + horizon, left + horizon),
-  box(width: 100%, height: 0.5pt, fill: luma(0), inset: 0pt),
+  row-gutter: 1pt,
+  align: (left + bottom, left + bottom),
+  grid.cell(stroke: (bottom: 0.5pt + luma(0)), inset: (bottom: 2.5pt))[],
   [/#name/],
-  text(size: 8pt)[(подпись)],
+  grid.cell(align: center)[#text(size: 8pt)[(подпись)]],
   [],
 )
 
@@ -185,7 +188,7 @@
 
     #align(center)[
       #text(size: 14pt)[
-        Отчёт по лабораторной работе №#num \
+        Отчёт по лабораторной работе № #num \
         по дисциплине \
         «#subject» \
         #if theme != none [
